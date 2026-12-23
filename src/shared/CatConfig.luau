@@ -9,6 +9,28 @@ CatConfig.MAX_CAFES = 6
 CatConfig.CAFE_SIZE = 40
 CatConfig.CAFE_SPACING = 80
 
+-- Dev tool, Studio only: set to a number of seconds to pretend the player was
+-- away that long, to test offline earnings. Ignored in live servers. Keep nil.
+CatConfig.STUDIO_FAKE_AWAY_SECONDS = nil :: number?
+
+-- The centre of a cafe slot, at floor level. Server and client both use it.
+function CatConfig.cafeOrigin(slot: number): CFrame
+	return CFrame.new((slot - 1) * CatConfig.CAFE_SPACING, 0, 0)
+end
+
+-- Fixed spots inside a cafe, as offsets from cafeOrigin with y = 0 at the
+-- floor's surface. The server builds the counter and tables here, and the
+-- client walks customers between them. The open front faces +Z.
+CatConfig.Layout = {
+	REGISTER = Vector3.new(6, 0, -16), -- the register sits on the counter here
+	COUNTER_FRONT = Vector3.new(6, 0, -13), -- where a customer stands to buy
+	-- Kept clear of the straight walk from ENTRANCE to COUNTER_FRONT.
+	TABLES = { Vector3.new(-10, 0, 0), Vector3.new(10, 0, 0), Vector3.new(-10, 0, 9) },
+	SEAT_OFFSET = Vector3.new(-2.2, 0, 0), -- a seated customer uses the stool on this side
+	ENTRANCE = Vector3.new(0, 0, 20), -- the open front
+	OUTSIDE = Vector3.new(0, 0, 32), -- on the grass in front of the cafe
+}
+
 -- Saved data stores the coat name. The color lives here.
 CatConfig.Coats = {
 	Orange = Color3.fromRGB(232, 149, 72),

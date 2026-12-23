@@ -14,6 +14,7 @@ Players.CharacterAutoLoads = false
 local CatConfig = require(ReplicatedStorage:WaitForChild("CatConfig"))
 local PlayerData = require(ServerScriptService:WaitForChild("PlayerData"))
 local DressUp = require(ServerScriptService:WaitForChild("DressUp"))
+local EconomyService = require(ServerScriptService:WaitForChild("EconomyService"))
 
 local FLOOR_TOP = 1
 local PET_COOLDOWN = 1
@@ -28,7 +29,10 @@ local lastPet = {} -- [player] = { [catId] = os.clock() of the last pet }
 -- One folder of remotes for the dress-up menu.
 local remotes = Instance.new("Folder")
 remotes.Name = "Remotes"
-for _, name in { "OpenDressUp", "RequestWear", "RequestSetMode", "DressUpResult", "RequestPet", "PetResult" } do
+for _, name in {
+	"OpenDressUp", "RequestWear", "RequestSetMode", "DressUpResult", "RequestPet", "PetResult",
+	"BuyItem", "ShopResult", "EconomyUpdate",
+} do
 	local remote = Instance.new("RemoteEvent")
 	remote.Name = name
 	remote.Parent = remotes
@@ -36,7 +40,11 @@ end
 local getDressState = Instance.new("RemoteFunction")
 getDressState.Name = "GetDressState"
 getDressState.Parent = remotes
+local getEconomyState = Instance.new("RemoteFunction")
+getEconomyState.Name = "GetEconomyState"
+getEconomyState.Parent = remotes
 remotes.Parent = ReplicatedStorage
+EconomyService.init(remotes)
 
 local function makePart(name, size, cframe, color, parent)
 	local part = Instance.new("Part")
@@ -70,10 +78,34 @@ do
 	ground.Parent = workspace
 end
 
+-- The counter, register, and customer tables. Placeholder blocks, placed from
+-- CatConfig.Layout so the client's customers walk to the same spots.
+local function buildFurnishings(origin, folder)
+	local layout = CatConfig.Layout
+	local wood = Color3.fromRGB(150, 105, 70)
+	local cream = Color3.fromRGB(245, 230, 210)
+
+	local counterHeight = 3.5
+	local counterAt = origin * CFrame.new(layout.REGISTER)
+	makePart("Counter", Vector3.new(12, counterHeight, 2.5), counterAt * CFrame.new(0, FLOOR_TOP + counterHeight / 2, 0), wood, folder)
+
+	local register = makePart("Register", Vector3.new(1.6, 1.1, 1.2), counterAt * CFrame.new(0, FLOOR_TOP + counterHeight + 0.55, 0), Color3.fromRGB(240, 170, 180), folder)
+	register.CanCollide = false
+
+	for i, spot in layout.TABLES do
+		local at = origin * CFrame.new(spot)
+		makePart("TableTop" .. i, Vector3.new(3, 0.3, 3), at * CFrame.new(0, FLOOR_TOP + 2.6, 0), cream, folder)
+		makePart("TableLeg" .. i, Vector3.new(0.5, 2.45, 0.5), at * CFrame.new(0, FLOOR_TOP + 1.225, 0), wood, folder)
+		for side = -1, 1, 2 do
+			makePart("Stool" .. i .. (if side < 0 then "L" else "R"), Vector3.new(1.2, 1.6, 1.2), at * CFrame.new(side * 2.2, FLOOR_TOP + 0.8, 0), wood, folder)
+		end
+	end
+end
+
 local function buildCafe(player, slot)
 	local size = CatConfig.CAFE_SIZE
 	local half = size / 2
-	local origin = CFrame.new((slot - 1) * CatConfig.CAFE_SPACING, 0, 0)
+	local origin = CatConfig.cafeOrigin(slot)
 	local wallColor = Color3.fromRGB(250, 235, 224)
 
 	local folder = Instance.new("Folder")
@@ -93,6 +125,8 @@ local function buildCafe(player, slot)
 	spawnPad.Duration = 0
 	spawnPad.Color = Color3.fromRGB(240, 170, 180)
 	spawnPad.Parent = folder
+
+	buildFurnishings(origin, folder)
 
 	folder.Parent = workspace
 	return folder, origin, spawnPad
@@ -324,7 +358,7 @@ local function petAnimation(model)
 	model:SetAttribute("Petting", false)
 end
 
--- Petting pays 1 coin. Checked on the server like every other request.
+-- Petting is free and pays nothing. Checked on the server like every other request.
 local function petCat(player, data, catId)
 	local cat = DressUp.findCat(data, catId)
 	if not cat then
@@ -346,15 +380,8 @@ local function petCat(player, data, catId)
 	end
 	byCat[catId] = now
 
-	data.coins += 1
-	local stats = player:FindFirstChild("leaderstats")
-	local coinsValue = stats and stats:FindFirstChild("Coins")
-	if coinsValue then
-		coinsValue.Value = data.coins
-	end
-
 	task.spawn(petAnimation, model)
-	return { catId = catId, catName = cat.name, coins = data.coins }
+	return { catId = catId, catName = cat.name }
 end
 
 -- Clicking your own cat opens the dress-up menu for it.
@@ -454,6 +481,10 @@ local function onPlayerAdded(player)
 	end
 	slots[slot] = player
 
+	-- Still the same frame as PlayerData.load: nothing above yields, so no save
+	-- has overwritten lastSeen yet.
+	EconomyService.onJoin(player, data, slot)
+
 	local folder, origin, spawnPad = buildCafe(player, slot)
 	cafes[player] = { slot = slot, folder = folder }
 
@@ -497,6 +528,10 @@ local function onPlayerRemoving(player)
 	end
 	DressUp.forgetPlayer(player)
 	lastPet[player] = nil
+	local data = PlayerData.get(player)
+	if data then
+		EconomyService.onLeave(player, data) -- pays leftover coins into the final save
+	end
 	PlayerData.release(player)
 end
 

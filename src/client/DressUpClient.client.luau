@@ -228,7 +228,7 @@ petResult.OnClientEvent:Connect(function(result)
 	if result.catId ~= openCatId then
 		return
 	end
-	say(result.catName .. " purrs!  +1 coin")
+	say(result.catName .. " purrs!")
 end)
 
 openDressUp.OnClientEvent:Connect(function(state)
