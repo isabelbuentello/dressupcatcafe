@@ -133,6 +133,7 @@ function CatConfig.newSave()
 		lastSeen = os.time(), -- used for offline earnings in step 3
 		album = {},
 		furniture = {},
+		ownedMenu = { DripCoffee = true }, -- [menu item id] = true; see MenuConfig
 		cats = {
 			{
 				id = 1, name = "Mochi", coat = "Cream", personality = "Shy",
