@@ -14,7 +14,7 @@ In development, not yet published.
 |---|---|
 | 1. Cafe, cats, saved data | Built |
 | 2. Dress-up and petting | Built |
-| 3. Economy (menu, coins, furniture) | Next |
+| 3. Economy (menu, coins, furniture) | Menu, coins and customers built; furniture next |
 | 4. Rescues and adoptions | Planned |
 | 5. Player cafe outfits | Planned |
 | 6. Daily cutest cat vote | Planned |
@@ -30,8 +30,12 @@ src/
   server/   scripts in ServerScriptService
   client/   scripts in StarterPlayer.StarterPlayerScripts
   shared/   modules in ReplicatedStorage
+tests/      unit tests, mirrored in ServerStorage.UnitTest
 docs/
-  PROJECT.md   game design, build order, status, and tests
+  PROJECT.md             game design, build order, status, and tests
+  DESIGN-CHOICES.md      product choices the owner made
+  TECHNICAL-CHOICES.md   technical choices and why
+  superpowers/           design specs and build plans
 ```
 
 The `.luau` files mirror the scripts in the Studio place. The place file itself is not in this repo. Section 3 of `docs/PROJECT.md` maps each file to its spot in Studio.

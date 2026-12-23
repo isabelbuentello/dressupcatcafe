@@ -58,7 +58,9 @@ Last checked against the code: 2026-12-22.
 | 2. Cat dress-up and mode toggle | Built. Four items worn in any combination, both modes, click-to-open menu, three mood states, preferences revealed as they are tried, and server-side validation on every request. One "Done when" box in 4.3 is still open because it needs real saving. |
 | 2b. Petting | Changed. The `ProximityPrompt` was removed because it covered the cat and blocked clicks. Petting is now a button in the dress-up menu with a hop-and-hearts animation. Owner-only for now; see "Deferred" below. |
 | 1d. Shared ground | Done. One grass part, 520 by 120 studs, is built once at server start under all 6 cafe slots with a 40-stud margin, so players can walk between cafes. Its top is at y 0.95, just under the cafe floors, so they do not flicker. Its size comes from `MAX_CAFES`, `CAFE_SPACING` and `CAFE_SIZE`. Proposed: not in the original plan, and the colour is a placeholder. Checked in a solo test by standing at three spots between and in front of cafes. |
-| 3 and later | Not started |
+| 3a. Menu, coins, customers, offline | Built on branch `step-3a-economy`. Five menu items bought from a Shop panel, passive income every second (base rate plus 5% per happy cat, capped at 25%), customers drawn by each client that walk to the register and sometimes sit, a "$ +N" pop on each sale, a coin counter, and a "While you were away" card. Petting no longer pays a coin. Tested in Studio: 17 unit tests for the money rules; income over 32 s; buying, re-buying, unknown items and the rate limit; offline pay and the 8-hour cap using `STUDIO_FAKE_AWAY_SECONDS`; leaving pays the leftover part-coin once; visit timing with 1 and 5 items; a customer's full walk, seat and exit; the shop and card clicked with the mouse; the layout on an iPhone 7 screen; a respawn. Not tested: real saving and a real rejoin (needs publishing), two players watching each other's customers, the 3-customer cap actually being reached, the late-arrival and draw-distance branches of the customer script, and a player leaving while a customer is mid-walk. |
+| 3b. Furniture | Not started |
+| 4 and later | Not started |
 
 ### Files
 
@@ -69,6 +71,15 @@ Last checked against the code: 2026-12-22.
 | `src/server/CafeServer.server.luau` | Script | ServerScriptService |
 | `src/server/DressUp.luau` | ModuleScript | ServerScriptService |
 | `src/client/DressUpClient.client.luau` | LocalScript | StarterPlayer.StarterPlayerScripts |
+| `src/shared/MenuConfig.luau` | ModuleScript | ReplicatedStorage |
+| `src/server/EconomyRules.luau` | ModuleScript | ServerScriptService |
+| `src/server/EconomyService.luau` | ModuleScript | ServerScriptService |
+| `src/client/CustomerClient.client.luau` | LocalScript | StarterPlayer.StarterPlayerScripts |
+| `src/client/ShopClient.client.luau` | LocalScript | StarterPlayer.StarterPlayerScripts |
+| `tests/RunUnitTest.luau` | ModuleScript | ServerStorage.UnitTest (named `RunUnitTest`) |
+| `tests/cases/EconomyRules_Test.luau` | ModuleScript | ServerStorage.UnitTest.Cases |
+
+`ServerScriptService.UnitTestRunner` is a Studio-only Script that runs the unit tests on Play. It has no repo file; keep it Disabled except when running tests.
 
 New scripts go in the folder that matches where they live in Studio: `src/server/` for ServerScriptService, `src/client/` for StarterPlayerScripts, and `src/shared/` for ReplicatedStorage. Add each one to this table.
 
@@ -80,11 +91,10 @@ The place file is `catcafe.rbxl`. The cafe is built by script when a player join
 
 Found by comparing the code to sections 4 and 6 on 2026-12-22. None of these are bugs in what was built; they are places where the code and this file disagree.
 
-- **A happy cat pays no bonus coins.** Decided in 4.3, but the economy is step 3 and does not exist yet. This is the one Decided item in 4.3 that is still unbuilt.
 - **`rarity`, `locked`, and `likesFurniture` are saved but unused.** Nothing reads them yet. They belong to steps 3 and 4. `personality` is now read by the movement code.
 - **One sulk detail differs, deliberately.** 4.3 says a cat returns to Content after being Grumpy. The code returns it to whatever is correct at that moment, so a cat still wearing its liked item goes back to Happy rather than Content. Change 4.3 or the code if Content was meant literally.
 - **Naming differs from 6.2.** The plan expects `OutfitConfig` and `OutfitService`. Outfit items live in `CatConfig` and the service is `DressUp`. Cat movement and mood sit in `CafeServer` and `DressUp` rather than a `CatService`.
-- **Remote names differ from 6.4.** The plan lists `SetOutfit` and `SetDressMode`. The code uses `RequestWear` and `RequestSetMode`, plus `OpenDressUp`, `DressUpResult`, `RequestPet`, `PetResult`, and `GetDressState`. `RequestWear` takes an item name, not a slot and item ID.
+- **Remote names differ from 6.4.** The plan lists `SetOutfit` and `SetDressMode`. The code uses `RequestWear` and `RequestSetMode`, plus `OpenDressUp`, `DressUpResult`, `RequestPet`, `PetResult`, and `GetDressState`. `RequestWear` takes an item name, not a slot and item ID. Step 3a adds `BuyItem` (as planned), plus `ShopResult`, `EconomyUpdate`, `CustomerVisit`, `CustomerSale`, and the `GetEconomyState` RemoteFunction.
 - **No closet.** 4.3 says a thrown-off item returns to the player's closet. There is no inventory yet; the four items are always available, which matches "the four starter items are free".
 
 ### Deferred
@@ -101,8 +111,9 @@ Found by comparing the code to sections 4 and 6 on 2026-12-22. None of these are
 
 ### Known issues
 - **No session lock.** Two servers could load the same player at once and overwrite each other. Fix this before public release.
-- **`lastSeen` is overwritten on every save.** Offline earnings must read the old value on load, before any save runs.
-- **Test coins.** Petting pays 1 coin as a saving test. Remove or rebalance it in step 3.
+- **Dev tools to remove or disable before release.** `CatConfig.STUDIO_FAKE_AWAY_SECONDS` (must stay `nil`), the `ServerStorage.EconomyDebug` hook (Studio only, but still code), the `ServerStorage.UnitTest` harness, and `ServerScriptService.UnitTestRunner`.
+- **Phone layout of the dress-up buttons.** On an iPhone 7 screen the Roblox jump button covers part of the Mode button, and the dress-up menu (282 px tall) runs off the top of the screen. Found during 3a; not fixed, since it is the step 2 menu.
+- **Customer figures stay after their owner leaves.** A customer already walking finishes its walk on other players' screens; no sale is paid. Harmless, cosmetic.
 - **Placeholder art.** Cats are made of block parts.
 - **The cafe has three walls.** Floor, back, left, and right. There is no front wall, so the room is open on one side, which is also how players walk out to the shared ground.
 - **The shared ground has no edge walls.** Walking off it kills the player, who respawns in their own cafe.
@@ -232,10 +243,10 @@ A disliked item is never lost. It goes back to the player's closet.
 - Customers walking in and sitting down are visual only. Income does not depend on them.
 
 **Done when**
-- [ ] Buying an item removes the right number of coins and raises income.
-- [ ] A purchase fails safely if the player cannot afford it or already owns it.
-- [ ] Offline coins are paid once per return, never twice.
-- [ ] The offline cap works after a long absence.
+- [x] Buying an item removes the right number of coins and raises income.
+- [x] A purchase fails safely if the player cannot afford it or already owns it.
+- [ ] Offline coins are paid once per return, never twice. (Written: `lastSeen` is reset on join. Needs a real rejoin with saving to check.)
+- [x] The offline cap works after a long absence. (Checked with a faked 100,000-second absence: paid for 8 hours.)
 
 ### 4.5 Furniture
 
@@ -427,7 +438,8 @@ Fields that exist now:
 	coins = 50,
 	dressMode = "CatsChoice", -- or "FreeStyle"
 	nextCatId = 4,
-	lastSeen = 0, -- os.time() at the last save
+	lastSeen = os.time(), -- set at every save and on join; a new save starts at now, so it earns nothing offline
+	ownedMenu = { DripCoffee = true }, -- [itemId] = true; added in step 3a
 	album = {},
 	furniture = {},
 	cats = {
@@ -451,7 +463,6 @@ Proposed additions, added when their feature is built:
 ```lua
 {
 	ownedOutfits = {},  -- [itemId] = true
-	ownedMenu = {},     -- [itemId] = true
 	cafeOutfit = nil,   -- the player's own cafe outfit
 	catSlots = 8,
 	applications = {},  -- waiting applications
@@ -474,7 +485,7 @@ Proposed additions, added when their feature is built:
 |---|---|---|
 | SetOutfit | cat ID, slot, item ID or nil | Owns cat, owns item, item fits slot |
 | SetDressMode | mode name | Mode is valid |
-| BuyItem | category, item ID | Item exists, not owned, enough coins |
+| BuyItem | category, item ID | Built in 3a. Category is "Menu", item exists, not owned, enough coins, at most 5 requests per 2 seconds. Answered by `ShopResult`. |
 | PlaceFurniture | spot ID, item ID or nil | Owns item, spot is valid |
 | SetCatLocked | cat ID, true or false | Owns cat |
 | AnswerApplication | application ID, accept or deny | Application exists, cat is present and unlocked |

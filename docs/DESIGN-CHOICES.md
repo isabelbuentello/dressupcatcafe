@@ -78,6 +78,10 @@ Last updated: 2026-12-22. Technical and engineering decisions are in `TECHNICAL-
 **Choice:** Little customers come and go, and dollar signs pop over the register when they buy. Chosen on 2026-12-22.
 **Why it works:** Income becomes something the player watches happen instead of a number ticking up. The cafe feels alive, and the moment you earn is visible and satisfying.
 
+### Plain numbers, no rates
+**Choice:** The coin counter shows only your coins, such as "57 coins", and each shop item shows what it adds as "+ $3". No "coins per minute" anywhere. Chosen on 2026-12-22.
+**Why it works:** "Per minute" reads like a spreadsheet. A plain total and a simple "+ $3" feel like a cafe, and the customers and "$" pops already show the money coming in.
+
 ### Built for the long run
 **Choice:** The server decides each sale, and each player's device draws the customers (approach B). Chosen on 2026-12-22, with the full plan in mind: up to 48 cats per server, the vote's previews, and phone players.
 **Why it works:** Movement stays smooth and cheap on the network, and the money stays safe on the server. It costs a little more work now in exchange for not rebuilding later.
