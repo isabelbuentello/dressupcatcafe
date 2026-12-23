@@ -38,7 +38,7 @@ remotes.Name = "Remotes"
 for _, name in {
 	"OpenDressUp", "RequestWear", "RequestSetMode", "DressUpResult", "RequestPet", "PetResult",
 	"BuyItem", "ShopResult", "EconomyUpdate", "CustomerVisit", "CustomerSale", "PlaceFurniture",
-	"StrayUpdate", "StrayAction",
+	"StrayUpdate", "StrayAction", "EndMiniGame",
 } do
 	local remote = Instance.new("RemoteEvent")
 	remote.Name = name
@@ -53,6 +53,9 @@ getEconomyState.Parent = remotes
 local getStray = Instance.new("RemoteFunction")
 getStray.Name = "GetStray"
 getStray.Parent = remotes
+local startMiniGame = Instance.new("RemoteFunction")
+startMiniGame.Name = "StartMiniGame"
+startMiniGame.Parent = remotes
 remotes.Parent = ReplicatedStorage
 EconomyService.init(remotes)
 

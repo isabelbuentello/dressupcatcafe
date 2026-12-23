@@ -155,4 +155,73 @@ function RescueRules.tryJoin(data, name)
 	return cat, nil
 end
 
+---------------------------------------------------------------------------
+-- Mini games (4b). A session is { game = { token, gameId, startedAt }?,
+-- nextGameAt = number }; it lives on the server and is never saved.
+---------------------------------------------------------------------------
+
+local RESULTS = { good = true, okay = true, miss = true }
+
+-- Hearts for a result, and whether the game was the stray's favourite.
+function RescueRules.miniGameHearts(gameId, result, personality)
+	local base = RescueConfig.GAME_HEARTS[result] or 0
+	if base <= 0 then
+		return 0, false
+	end
+	local favourite = RescueConfig.Favourites[personality]
+	if favourite == "Any" or favourite == gameId then
+		return base + RescueConfig.FAVOURITE_BONUS, true
+	end
+	return base, false
+end
+
+-- Opens a game, replacing any game left open. Returns true, or false and why.
+function RescueRules.tryStartGame(session, stray, gameId, now, distance, token)
+	if type(stray) ~= "table" then
+		return false, "No stray"
+	end
+	if stray.hearts >= RescueRules.maxHearts(stray.rarity) then
+		return false, "Already full"
+	end
+	if type(gameId) ~= "string" or RescueConfig.MiniGames[gameId] == nil then
+		return false, "Unknown game"
+	end
+	if distance > RescueConfig.CLOSE_DISTANCE then
+		return false, "Too far away"
+	end
+	if now < session.nextGameAt then
+		return false, "Too soon"
+	end
+	session.game = { token = token, gameId = gameId, startedAt = now }
+	return true, nil
+end
+
+-- Takes a game's result once. Returns the hearts actually added (after the
+-- cap) and whether it was the favourite, or nil and why. A stray that is
+-- already full simply gains nothing.
+function RescueRules.tryFinishGame(session, stray, token, result, now, distance)
+	local open = session.game
+	if open == nil or type(stray) ~= "table" then
+		return nil, "No game"
+	end
+	if token ~= open.token then
+		return nil, "Wrong game"
+	end
+	if type(result) ~= "string" or not RESULTS[result] then
+		return nil, "Unknown result"
+	end
+	if now - open.startedAt < RescueConfig.MiniGames[open.gameId].minSeconds then
+		return nil, "Too quick"
+	end
+	if distance > RescueConfig.CLOSE_DISTANCE then
+		return nil, "Too far away"
+	end
+	local amount, favourite = RescueRules.miniGameHearts(open.gameId, result, stray.personality)
+	local before = stray.hearts
+	stray.hearts = RescueRules.addHearts(before, amount, RescueRules.maxHearts(stray.rarity))
+	session.game = nil
+	session.nextGameAt = now + RescueConfig.GAME_WAIT
+	return stray.hearts - before, nil, favourite
+end
+
 return RescueRules

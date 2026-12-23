@@ -3,8 +3,10 @@
 -- it is, how many hearts it has, and when it joins the cafe. It watches the
 -- owner's character to tell sneaking from running, and talks only to the
 -- owner: nobody else ever hears about another player's stray. The rules live
--- in RescueRules; the client draws the stray in RescueClient.
+-- in RescueRules; the client draws the stray in RescueClient. Mini games
+-- (step 4b) are played on the client; the server only takes their results.
 
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -34,6 +36,8 @@ local function newState(data)
 		calmUntil = 0, -- os.clock() before which running does not scare it (after a treat)
 		lastTreatAt = -math.huge,
 		hinted = false,
+		game = nil, -- the mini game in play: { token, gameId, startedAt }
+		nextGameAt = 0, -- os.clock() before which a new mini game is refused
 	}
 end
 
@@ -218,6 +222,64 @@ local function handleAction(player, action, arg)
 	end
 end
 
+-- How far the owner stands from their stray, along the ground.
+local function strayDistance(player, stray)
+	local root = rootOf(player)
+	if not root or type(stray) ~= "table" then
+		return math.huge
+	end
+	return flat(RescueConfig.spotPosition(stray.area, stray.spot) - root.Position).Magnitude
+end
+
+-- StartMiniGame: hands out a one-use token for a game, or says why not.
+local function startGame(player, gameId)
+	local state = states[player]
+	if not state or type(gameId) ~= "string" or not EconomyService.allowRequest(player) then
+		return { ok = false, reason = "Try again" }
+	end
+	local stray = state.data.stray
+	local now = os.clock()
+	local token = HttpService:GenerateGUID(false)
+	local ok, reason = RescueRules.tryStartGame(state, stray, gameId, now, strayDistance(player, stray), token)
+	if not ok then
+		return { ok = false, reason = reason, wait = math.max(0, math.ceil(state.nextGameAt - now)) }
+	end
+	return { ok = true, token = token, gameId = gameId }
+end
+
+-- EndMiniGame: takes one result per token; the server looks up the hearts.
+local function endGame(player, token, result)
+	local state = states[player]
+	if
+		not state
+		or type(token) ~= "string"
+		or #token > 64
+		or type(result) ~= "string"
+		or #result > 8
+		or not EconomyService.allowRequest(player)
+	then
+		return
+	end
+	local stray = state.data.stray
+	local gained, reason, favourite =
+		RescueRules.tryFinishGame(state, stray, token, result, os.clock(), strayDistance(player, stray))
+	if gained == nil then
+		send(player, { kind = "game", ok = false, reason = reason })
+		return
+	end
+	send(player, {
+		kind = "game",
+		ok = true,
+		result = result,
+		gained = gained,
+		favourite = favourite,
+		wait = RescueConfig.GAME_WAIT,
+	})
+	if gained > 0 then
+		heartsChanged(player, state, gained)
+	end
+end
+
 -- Call on join, after PlayerData.load. The client asks GetStray when it starts.
 function RescueService.onJoin(player, data)
 	states[player] = newState(data)
@@ -276,6 +338,8 @@ local function makeDebugHook()
 			info.nextStrayAt = data.nextStrayAt
 			info.closeTime = state.closeTime
 			return info
+		elseif command == "game" then
+			return { game = state.game, nextGameAt = state.nextGameAt, now = os.clock() }
 		end
 		return nil
 	end
@@ -287,6 +351,8 @@ function RescueService.init(remoteFolder, cafeHooks)
 	remotes = remoteFolder
 	hooks = cafeHooks
 	remotes.StrayAction.OnServerEvent:Connect(handleAction)
+	remotes.StartMiniGame.OnServerInvoke = startGame
+	remotes.EndMiniGame.OnServerEvent:Connect(endGame)
 	remotes.GetStray.OnServerInvoke = function(player)
 		-- The client can start before the cafe has loaded; wait for it.
 		local started = os.clock()

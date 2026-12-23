@@ -44,6 +44,59 @@ RescueConfig.MAX_TREATS = 99
 -- Meow sound for a new stray. Empty means no sound; the banner still shows.
 RescueConfig.MEOW_ASSET = ""
 
+-- Mini games (4b), played near the stray. All numbers are Proposed and
+-- generous on purpose: the games must be easy on a phone and with lag.
+RescueConfig.GAME_WAIT = 10 -- seconds after a game before the next
+RescueConfig.GAME_HEARTS = { good = 2, okay = 1, miss = 0 }
+RescueConfig.FAVOURITE_BONUS = 0.5 -- added to a good or okay result in the favourite game
+RescueConfig.GAME_ORDER = { "Blink", "Feather", "Toss", "Scratch" }
+-- Each personality's favourite game; "Any" means every game counts.
+RescueConfig.Favourites = {
+	Shy = "Blink",
+	Chaotic = "Feather",
+	Clingy = "Scratch",
+	Lazy = "Toss",
+	Curious = "Any",
+}
+-- minSeconds: the server refuses a result sooner than this after the start.
+RescueConfig.MiniGames = {
+	Blink = {
+		title = "Slow blink",
+		blurb = "Close your eyes slowly, and wait for a blink back. Three times.",
+		minSeconds = 4, -- three rounds, each blink at least 1.5 s after the press
+		rounds = 3,
+		blinkAfter = { 1.5, 3 }, -- seconds of holding before the cat blinks back
+		good = 1, -- a round let go within this many seconds of the blink is perfect
+		okay = 2, -- within this many it still counts; all 3 counted is good, 1-2 okay
+	},
+	Feather = {
+		title = "Feather wand",
+		blurb = "Pounce when the feather drifts into the circle.",
+		minSeconds = 3,
+		hitsNeeded = 3,
+		circle = 0.32, -- radius, as a share of the play area
+		lockout = 0.6,
+		length = 8,
+	},
+	Toss = {
+		title = "Treat toss",
+		blurb = "Stop the slider in the green to toss a pretend treat.",
+		minSeconds = 0.5,
+		period = 2.4, -- one sweep there and back
+		green = 0.15, -- half-widths around the middle of the bar
+		yellow = 0.3,
+		length = 6,
+	},
+	Scratch = {
+		title = "Chin scratches",
+		blurb = "Tap each spot while it glows.",
+		minSeconds = 4,
+		spots = 3,
+		glow = 1.5,
+		gap = 0.5,
+	},
+}
+
 -- How rare each kind of stray is, and how many hearts it takes.
 RescueConfig.Rarities = {
 	Common = { order = 1, chance = 0.70, hearts = 5 },

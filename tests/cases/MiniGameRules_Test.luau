@@ -1,0 +1,44 @@
+-- ModuleScript: ServerStorage > UnitTest > Cases > MiniGameRules_Test
+-- Tests for ReplicatedStorage.MiniGameRules: how each mini game is graded.
+-- Values come from docs/superpowers/plans/2026-12-23-minigames-4b.md, Task 1.
+return function(t)
+	local Rules = require(game:GetService("ReplicatedStorage").MiniGameRules)
+	local expect = t.expect
+
+	t.test("blink: within 1 s good, 2 s okay, later miss", function()
+		expect.equal(Rules.gradeBlink(0), "good")
+		expect.equal(Rules.gradeBlink(1), "good")
+		expect.equal(Rules.gradeBlink(1.01), "okay")
+		expect.equal(Rules.gradeBlink(2), "okay")
+		expect.equal(Rules.gradeBlink(2.01), "miss")
+	end)
+
+	t.test("blink: three rounds, and an honest fast game is never refused as too quick", function()
+		local RescueConfig = require(game:GetService("ReplicatedStorage").RescueConfig)
+		local blink = RescueConfig.MiniGames.Blink
+		expect.equal(blink.rounds, 3)
+		-- The quickest honest game: each round's blink comes at the earliest moment.
+		expect.truthy(blink.minSeconds <= blink.rounds * blink.blinkAfter[1])
+		expect.truthy(blink.minSeconds >= 4)
+	end)
+
+	t.test("hits: all good, some okay, none miss", function()
+		expect.equal(Rules.gradeHits(3, 3), "good")
+		expect.equal(Rules.gradeHits(2, 3), "okay")
+		expect.equal(Rules.gradeHits(1, 3), "okay")
+		expect.equal(Rules.gradeHits(0, 3), "miss")
+		expect.equal(Rules.gradeHits(5, 3), "good")
+	end)
+
+	t.test("toss: green good, yellow okay, outside miss", function()
+		for _, p in { 0.5, 0.35, 0.65 } do
+			expect.equal(Rules.gradeToss(p), "good")
+		end
+		for _, p in { 0.34, 0.2, 0.8 } do
+			expect.equal(Rules.gradeToss(p), "okay")
+		end
+		for _, p in { 0.19, 0, 1 } do
+			expect.equal(Rules.gradeToss(p), "miss")
+		end
+	end)
+end

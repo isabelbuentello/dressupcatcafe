@@ -1,6 +1,7 @@
 -- LocalScript: StarterPlayer > StarterPlayerScripts > RescueClient
 -- The player's side of rescuing a stray (step 4a): the stray and its hearts,
--- the corner banner and meow, the Sneak button, the treat button, and the
+-- the corner banner and meow, the Sneak button, the treat button, the Play
+-- button for mini games (step 4b, played in the MiniGames module), and the
 -- naming window. Only a view: the server decides everything and tells only
 -- this player about their own stray, so nobody else ever sees it.
 
@@ -17,6 +18,9 @@ local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local strayUpdate = remotes:WaitForChild("StrayUpdate")
 local strayAction = remotes:WaitForChild("StrayAction")
 local getStray = remotes:WaitForChild("GetStray")
+local startMiniGame = remotes:WaitForChild("StartMiniGame")
+local endMiniGame = remotes:WaitForChild("EndMiniGame")
+local MiniGames = require(script.Parent:WaitForChild("MiniGames"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -37,6 +41,8 @@ local currentArea = nil
 local naming = false -- the naming window is open
 local pendingName = nil
 local joinedGender = nil -- kept from the stray for the welcome message
+local playing = false -- the mini game picker or a game is open
+local nextGameAt = 0 -- os.clock() when the next mini game may start
 
 ---------------------------------------------------------------------------
 -- UI helpers
@@ -162,7 +168,7 @@ local function playMeow()
 end
 
 ---------------------------------------------------------------------------
--- Action buttons: Sneak, Give treat, Name
+-- Action buttons: Name, Play, Give treat, Sneak
 ---------------------------------------------------------------------------
 
 -- A narrow column on the right edge, above the Shop and Mode buttons: on a
@@ -172,7 +178,7 @@ local actions = Instance.new("Frame")
 actions.Name = "Actions"
 actions.AnchorPoint = Vector2.new(1, 1)
 actions.Position = UDim2.new(1, -16, 1, -100)
-actions.Size = UDim2.fromOffset(140, 136)
+actions.Size = UDim2.fromOffset(140, 178)
 actions.BackgroundTransparency = 1
 actions.Parent = gui
 local actionsLayout = Instance.new("UIListLayout")
@@ -189,15 +195,21 @@ nameButton.LayoutOrder = 1
 nameButton.Size = UDim2.fromOffset(140, 40)
 nameButton.Visible = false
 
+local playButton = button(actions, "Play", PINK)
+playButton.Name = "PlayButton"
+playButton.LayoutOrder = 2
+playButton.Size = UDim2.fromOffset(140, 40)
+playButton.Visible = false
+
 local treatButton = button(actions, "Give treat", PINK)
 treatButton.Name = "TreatButton"
-treatButton.LayoutOrder = 2
+treatButton.LayoutOrder = 3
 treatButton.Size = UDim2.fromOffset(140, 40)
 treatButton.Visible = false
 
 local sneakButton = button(actions, "Sneak", SOFT, INK)
 sneakButton.Name = "SneakButton"
-sneakButton.LayoutOrder = 3
+sneakButton.LayoutOrder = 4
 sneakButton.Size = UDim2.fromOffset(140, 40)
 sneakButton.Visible = false
 
@@ -325,6 +337,37 @@ local function popHearts(delta)
 	task.delay(1.3, function()
 		pop:Destroy()
 	end)
+end
+
+-- A burst of sparkles over the stray, for a game it loved.
+local function sparkleStray()
+	if not strayModel then
+		return
+	end
+	local burst = Instance.new("ParticleEmitter")
+	burst.Name = "LovedIt"
+	burst.Color = ColorSequence.new(PINK, Color3.fromRGB(255, 214, 102))
+	burst.LightEmission = 0.6
+	burst.Size = NumberSequence.new(0.35, 0)
+	burst.Lifetime = NumberRange.new(0.6, 1.1)
+	burst.Speed = NumberRange.new(3, 6)
+	burst.SpreadAngle = Vector2.new(180, 180)
+	burst.Rate = 0
+	burst.Parent = strayModel.PrimaryPart
+	burst:Emit(28)
+	task.delay(1.5, function()
+		burst:Destroy()
+	end)
+end
+
+-- "2½" for 2.5, "½" for 0.5.
+local function heartAmount(n)
+	local whole = math.floor(n)
+	local half = n - whole >= 0.5
+	if whole == 0 then
+		return if half then "½" else "0"
+	end
+	return tostring(whole) .. (if half then "½" else "")
 end
 
 local function moveStray()
@@ -480,7 +523,7 @@ task.spawn(function()
 	while true do
 		task.wait(ACT_SECONDS_MIN + math.random() * (ACT_SECONDS_MAX - ACT_SECONDS_MIN))
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		if strayModel and strayRest and root and (root.Position - strayRest.Position).Magnitude <= ACT_VIEW_DISTANCE then
+		if not playing and strayModel and strayRest and root and (root.Position - strayRest.Position).Magnitude <= ACT_VIEW_DISTANCE then
 			playAct()
 		end
 	end
@@ -832,8 +875,24 @@ strayUpdate.OnClientEvent:Connect(function(update)
 		stray.gender = update.gender
 		stray.personality = update.personality
 		stray.full = update.full
+		MiniGames.close()
 		openNaming()
+	elseif kind == "game" then
+		if update.ok then
+			nextGameAt = os.clock() + (update.wait or RescueConfig.GAME_WAIT)
+			if update.gained and update.gained > 0 then
+				local text = "+" .. heartAmount(update.gained) .. " ♥"
+				if update.favourite then
+					text ..= "  They loved that!"
+					sparkleStray()
+				end
+				showBanner(text, "note", 4)
+			end
+		elseif update.reason then
+			showBanner(update.reason, "note", 3)
+		end
 	elseif kind == "gone" then
+		MiniGames.close()
 		joinedGender = stray.gender
 		stray = nil
 		removeStray()
@@ -856,6 +915,38 @@ strayUpdate.OnClientEvent:Connect(function(update)
 			showBanner(update.reason, "note", 3)
 		end
 	end
+end)
+
+playButton.Activated:Connect(function()
+	if playing or not stray or os.clock() < nextGameAt then
+		return
+	end
+	playing = true
+	local gameId = MiniGames.pick(gui)
+	if gameId and stray then
+		local ok, reply = pcall(function()
+			return startMiniGame:InvokeServer(gameId)
+		end)
+		if ok and type(reply) == "table" and reply.ok then
+			-- The stray turns to look at the player for the close-up.
+			if strayModel and strayRest then
+				local facing = facePlayer(strayRest)
+				strayRest = facing -- also stops any act in progress
+				TweenService:Create(strayModel.PrimaryPart, TweenInfo.new(0.3, Enum.EasingStyle.Quad), { CFrame = facing }):Play()
+				task.wait(0.3)
+			end
+			local result = MiniGames.play(gameId, gui, { model = strayModel, coat = stray and stray.coat })
+			if result then
+				endMiniGame:FireServer(reply.token, result)
+			end
+		elseif ok and type(reply) == "table" then
+			if reply.wait and reply.wait > 0 then
+				nextGameAt = os.clock() + reply.wait
+			end
+			showBanner(reply.reason or "Try again", "note", 3)
+		end
+	end
+	playing = false
 end)
 
 treatButton.Activated:Connect(function()
@@ -907,6 +998,13 @@ RunService.Heartbeat:Connect(function(dt)
 		near = Vector3.new(offset.X, 0, offset.Z).Magnitude <= RescueConfig.CLOSE_DISTANCE
 	end
 	treatButton.Visible = near and not stray.ready
+	playButton.Visible = near and not stray.ready and not naming and not playing
+	actions.Visible = not playing -- the game's strip sits where the column is
+	local wait = math.ceil(nextGameAt - os.clock())
+	playButton.Text = if wait > 0 then "Play (" .. wait .. ")" else "Play"
+	playButton.BackgroundColor3 = if wait > 0 then SOFT else PINK
+	playButton.TextColor3 = if wait > 0 then MUTED else Color3.new(1, 1, 1)
+	playButton.AutoButtonColor = wait <= 0
 	nameButton.Visible = near and stray ~= nil and stray.ready == true and not naming
 end)
 
