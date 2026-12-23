@@ -1,0 +1,159 @@
+--!strict
+-- ModuleScript: ReplicatedStorage > CatConfig
+-- Shared settings. Tune the game here instead of inside the other scripts.
+
+local CatConfig = {}
+
+-- Set the server size to this number in Creator Hub, so everyone gets a cafe.
+CatConfig.MAX_CAFES = 6
+CatConfig.CAFE_SIZE = 40
+CatConfig.CAFE_SPACING = 80
+
+-- Saved data stores the coat name. The color lives here.
+CatConfig.Coats = {
+	Orange = Color3.fromRGB(232, 149, 72),
+	Gray = Color3.fromRGB(140, 146, 158),
+	Cream = Color3.fromRGB(244, 226, 196),
+} :: { [string]: Color3 }
+
+-- How each personality moves. Tune these numbers by watching a playtest.
+-- speed is studs per second, restMin and restMax are the pause between walks.
+CatConfig.Personalities = {
+	Shy = {
+		speed = 2.5,
+		restMin = 4, restMax = 9,
+		edgeBias = true, -- keeps to the edges of the room
+	},
+	Chaotic = {
+		speed = 7,
+		restMin = 0.5, restMax = 2,
+		maxStep = 10, -- darts about rather than crossing the whole room
+	},
+	Clingy = {
+		speed = 4,
+		restMin = 2, restMax = 5,
+		followOwner = 0.6, -- chance of heading for the owner instead of a random spot
+	},
+	Lazy = {
+		speed = 2,
+		restMin = 8, restMax = 16,
+		maxStep = 8,
+	},
+	-- Curious should visit customers and furniture. Neither exists yet, so for
+	-- now it just moves a little briskly. Revisit in steps 3 and 4.
+	Curious = {
+		speed = 4.5,
+		restMin = 2, restMax = 5,
+	},
+}
+
+CatConfig.DEFAULT_PERSONALITY = {
+	speed = 4,
+	restMin = 2, restMax = 6,
+}
+
+-- Always returns a usable table, so an unknown personality cannot stop a cat.
+function CatConfig.personalityTraits(name)
+	return CatConfig.Personalities[name] or CatConfig.DEFAULT_PERSONALITY
+end
+
+-- The two dress modes. Keys are what gets saved, values are what the menu shows.
+CatConfig.Modes = {
+	CatsChoice = "Cat's Choice",
+	FreeStyle = "Free Style",
+} :: { [string]: string }
+
+-- The four dress-up items. The server builds each one as a single part and
+-- welds it to `attachTo` on the cat, using `offset` from that part's CFrame.
+-- The client reads `label` and `order` to lay the menu out.
+CatConfig.Items = {
+	Bow = {
+		order = 1,
+		label = "Bow",
+		attachTo = "Head",
+		offset = CFrame.new(-0.62, 0.7, 0),
+		size = Vector3.new(0.5, 0.24, 0.24),
+		color = Color3.fromRGB(242, 140, 176),
+	},
+	Hat = {
+		order = 2,
+		label = "Hat",
+		attachTo = "Head",
+		offset = CFrame.new(0, 0.85, 0),
+		size = Vector3.new(1.0, 0.5, 1.0),
+		color = Color3.fromRGB(96, 126, 196),
+	},
+	Cape = {
+		order = 3,
+		label = "Cape",
+		attachTo = "Body",
+		offset = CFrame.new(0, 0.66, 0.5),
+		size = Vector3.new(1.5, 0.12, 1.7),
+		color = Color3.fromRGB(176, 118, 214),
+	},
+	Glasses = {
+		order = 4,
+		label = "Glasses",
+		attachTo = "Head",
+		offset = CFrame.new(0, 0.1, -0.58),
+		size = Vector3.new(1.05, 0.22, 0.1),
+		color = Color3.fromRGB(60, 62, 70),
+	},
+}
+
+-- The server checks every request against these two, so a client cannot ask
+-- for an item or a mode that does not exist here.
+function CatConfig.isValidItem(name)
+	return type(name) == "string" and CatConfig.Items[name] ~= nil
+end
+
+function CatConfig.isValidMode(mode)
+	return type(mode) == "string" and CatConfig.Modes[mode] ~= nil
+end
+
+-- Item names in menu order.
+function CatConfig.itemOrder()
+	local names = {}
+	for name in CatConfig.Items do
+		table.insert(names, name)
+	end
+	table.sort(names, function(a, b)
+		return CatConfig.Items[a].order < CatConfig.Items[b].order
+	end)
+	return names
+end
+
+-- Every new player gets a fresh copy of this.
+function CatConfig.newSave()
+	return {
+		version = 1,
+		coins = 50,
+		dressMode = "CatsChoice", -- or "FreeStyle"
+		nextCatId = 4,
+		lastSeen = os.time(), -- used for offline earnings in step 3
+		album = {},
+		furniture = {},
+		cats = {
+			{
+				id = 1, name = "Mochi", coat = "Cream", personality = "Shy",
+				rarity = "Common", locked = false, outfit = {},
+				discovered = {}, -- [itemName] = true once the player has tried it
+				likesOutfit = "Bow", dislikesOutfit = "Hat", likesFurniture = "Bed",
+			},
+			{
+				id = 2, name = "Pumpkin", coat = "Orange", personality = "Chaotic",
+				rarity = "Common", locked = false, outfit = {},
+				discovered = {}, -- [itemName] = true once the player has tried it
+				likesOutfit = "Cape", dislikesOutfit = "Glasses", likesFurniture = "CatTree",
+			},
+			{
+				id = 3, name = "Biscuit", coat = "Gray", personality = "Clingy",
+				rarity = "Common", locked = false, outfit = {},
+				discovered = {}, -- [itemName] = true once the player has tried it
+				likesOutfit = "Hat", dislikesOutfit = "Cape", likesFurniture = "Sofa",
+			},
+		},
+	}
+end
+
+return CatConfig
