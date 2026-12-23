@@ -55,7 +55,7 @@ Last checked against the code: 2026-12-22.
 | 1. Cafe, three cats, saved data | Built. Playtested in Studio with temporary data. Real saving is still untested, because data stores do not work in an unpublished place. |
 | 1b. Spawn race fix | Done. `Players.CharacterAutoLoads` is off and `player:LoadCharacter()` runs only after the save loads and the cafe is built. Respawn is handled by hand and was verified over three deaths. |
 | 1c. Personality movement | Done. Each personality has its own speed, rest length, and choice of destination in `CatConfig.Personalities`. Measured over 70 seconds: Shy started 5 walks and rested 14.9 studs out of a possible 15 from the centre, Chaotic started 33 walks, and Clingy sat 7.7 studs from its owner against 21.7 and 18.6 for the other two. Lazy and Curious are written but no cat uses them yet. |
-| 2. Cat dress-up and mode toggle | Built. Four items worn in any combination, both modes, click-to-open menu, three mood states, preferences revealed as they are tried, and server-side validation on every request. Two "Done when" boxes in 4.3 are still open because they need real saving and a second player. |
+| 2. Cat dress-up and mode toggle | Built. Four items worn in any combination, both modes, click-to-open menu, three mood states, preferences revealed as they are tried, and server-side validation on every request. One "Done when" box in 4.3 is still open because it needs real saving. |
 | 2b. Petting | Changed. The `ProximityPrompt` was removed because it covered the cat and blocked clicks. Petting is now a button in the dress-up menu with a hop-and-hearts animation. Owner-only for now; see "Deferred" below. |
 | 1d. Shared ground | Done. One grass part, 520 by 120 studs, is built once at server start under all 6 cafe slots with a 40-stud margin, so players can walk between cafes. Its top is at y 0.95, just under the cafe floors, so they do not flicker. Its size comes from `MAX_CAFES`, `CAFE_SPACING` and `CAFE_SIZE`. Proposed: not in the original plan, and the colour is a placeholder. Checked in a solo test by standing at three spots between and in front of cafes. |
 | 3 and later | Not started |
@@ -64,13 +64,15 @@ Last checked against the code: 2026-12-22.
 
 | File in repo | Script type | Location in Studio |
 |---|---|---|
-| `CatConfig.luau` | ModuleScript | ReplicatedStorage |
-| `PlayerData.luau` | ModuleScript | ServerScriptService |
-| `CafeServer.server.luau` | Script | ServerScriptService |
-| `DressUp.luau` | ModuleScript | ServerScriptService |
-| `DressUpClient.client.luau` | LocalScript | StarterPlayer.StarterPlayerScripts |
+| `src/shared/CatConfig.luau` | ModuleScript | ReplicatedStorage |
+| `src/server/PlayerData.luau` | ModuleScript | ServerScriptService |
+| `src/server/CafeServer.server.luau` | Script | ServerScriptService |
+| `src/server/DressUp.luau` | ModuleScript | ServerScriptService |
+| `src/client/DressUpClient.client.luau` | LocalScript | StarterPlayer.StarterPlayerScripts |
 
-`PROJECT.md` and `CLAUDE.md` are documentation and have no counterpart in Studio.
+New scripts go in the folder that matches where they live in Studio: `src/server/` for ServerScriptService, `src/client/` for StarterPlayerScripts, and `src/shared/` for ReplicatedStorage. Add each one to this table.
+
+`docs/PROJECT.md` and `CLAUDE.md` are documentation and have no counterpart in Studio.
 
 The place file is `catcafe.rbxl`. The cafe is built by script when a player joins, so it does not appear in Edit mode. `ReplicatedStorage.Remotes` is also created at run time by `CafeServer`, so it is not in Edit mode either.
 
@@ -92,7 +94,8 @@ Found by comparing the code to sections 4 and 6 on 2026-12-22. None of these are
 ### Not yet tested
 
 - Outfits, discovered preferences, and mode surviving a rejoin, and anything else that needs real saving. The nested upgrade in `PlayerData` that backfills `outfit` and `discovered` on older saves has also never run against a real save.
-- Two or more players at once, which section 9 requires for every feature. That covers separate cafes in a full server, freeing a slot on leave, a visitor being unable to change an owner's cafe, and a player being unable to dress another player's cat. **This is the next thing to do.** Use a Studio local server test with 2 players.
+- A player leaving and freeing their slot. Close one client during a Server & Clients test, add a new player, and check that they get the freed slot.
+- A full server of 6 players. Two players were tested on 2026-12-22.
 - Menus on a phone screen.
 - The personality numbers in `CatConfig.Personalities` are Proposed and have not been tuned by eye. They were measured, not judged. Watch them in a playtest and adjust.
 
@@ -123,10 +126,10 @@ The MVP is steps 1 to 7 in the build order. Each feature has a "Done when" list.
 - A simple "Visit" menu teleports you to any cafe in the server.
 
 **Done when**
-- [ ] Every player in a full server gets a separate cafe. *(code is there, needs a 2-player test)*
+- [x] Every player in a full server gets a separate cafe. *(passed with 2 players on 2026-12-22; a full server of 6 is untested)*
 - [x] The player always spawns in their own finished cafe.
-- [ ] Leaving frees the slot for the next player. *(code is there, needs a 2-player test)*
-- [ ] A visitor cannot change the owner's cafe, even with a modified client. *(needs a 2-player test)*
+- [ ] Leaving frees the slot for the next player. *(code is there, not tested yet)*
+- [x] A visitor cannot change the owner's cafe, even with a modified client. *(passed with 2 players on 2026-12-22: clicking another player's cat does nothing. The modified-client part is checked by reading the code: every request is looked up in the asker's own save, so another player's cats cannot be reached.)*
 
 ### 4.2 Cats
 
@@ -201,7 +204,7 @@ A disliked item is never lost. It goes back to the player's closet.
 - [x] Items attach correctly and follow the cat while it moves.
 - [x] Both modes behave as described above. *(except the bonus coins, which wait for step 3)*
 - [ ] Outfits and mode are still there after rejoining. *(cannot be tested until the place is published)*
-- [ ] A player cannot dress another player's cat. *(every request is checked against the asker's own save, but this needs a 2-player test)*
+- [x] A player cannot dress another player's cat. *(passed with 2 players on 2026-12-22; every request is checked against the asker's own save)*
 
 ### 4.4 Menu and coins
 
