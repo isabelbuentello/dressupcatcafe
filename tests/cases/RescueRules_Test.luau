@@ -411,7 +411,7 @@ return function(t)
 			expect.equal(s.game.token, "T")
 			expect.equal(s.nextGameAt, 0)
 		end
-		refused("T", "good", 103, 5, "Too quick")
+		refused("T", "good", 100 + RescueConfig.MiniGames.Scratch.minSeconds - 0.5, 5, "Too quick")
 		refused("T", "good", 105, 13, "Too far away")
 		refused("X", "good", 105, 5, "Wrong game")
 		refused("T", "great", 105, 5, "Unknown result")

@@ -95,11 +95,13 @@ RescueConfig.MiniGames = {
 	},
 	Scratch = {
 		title = "Chin scratches",
-		blurb = "Tap each spot while it glows.",
-		minSeconds = 4,
-		spots = 3,
-		glow = 1.5,
-		gap = 0.5,
+		blurb = "Tap each spot on their face while it glows. Three spots.",
+		minSeconds = 2, -- three spots, each lit after `gap`, with a purr between
+		spots = 3, -- left cheek, chin, right cheek, in a random order
+		glow = 1.1, -- seconds a spot stays lit
+		gap = 0.4, -- seconds before each spot lights
+		purrSeconds = 0.5, -- the cat leans into a scratch before the next spot
+		-- untimed: the spots run once, then it ends   (no length field)
 	},
 }
 

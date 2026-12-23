@@ -42,6 +42,17 @@ return function(t)
 		expect.equal(toss.length, nil) -- untimed: each toss waits for the tap
 	end)
 
+	t.test("scratch: three spots, a fair glow, and an honest fast game is never refused", function()
+		local RescueConfig = require(game:GetService("ReplicatedStorage").RescueConfig)
+		local scratch = RescueConfig.MiniGames.Scratch
+		expect.equal(scratch.spots, 3)
+		expect.truthy(scratch.glow >= 1) -- generous: a spot stays lit long enough to reach
+		-- Fastest real game: each spot lights after `gap`, is tapped at once,
+		-- and the cat purrs for purrSeconds before the next (the last ends it).
+		expect.truthy(scratch.minSeconds <= scratch.spots * scratch.gap + (scratch.spots - 1) * scratch.purrSeconds)
+		expect.equal(scratch.length, nil) -- untimed: the spots run once, then it ends
+	end)
+
 	t.test("hits: all good, some okay, none miss", function()
 		expect.equal(Rules.gradeHits(3, 3), "good")
 		expect.equal(Rules.gradeHits(2, 3), "okay")

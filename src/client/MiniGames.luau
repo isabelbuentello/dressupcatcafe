@@ -3,7 +3,7 @@
 -- is played in a close-up of the stray itself, with a small strip of
 -- instructions at the bottom of the screen. A game grades itself with
 -- MiniGameRules and returns "good", "okay" or "miss"; RescueClient sends that
--- to the server, which decides the hearts. Built so far: Slow blink.
+-- to the server, which decides the hearts. All four games are built.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -104,7 +104,7 @@ end
 ---------------------------------------------------------------------------
 
 -- Games with a close-up so far; the others show as "Coming soon".
-MiniGames.Built = { Blink = true, Feather = true, Toss = true }
+MiniGames.Built = { Blink = true, Feather = true, Toss = true, Scratch = true }
 
 -- Shows the four games and yields until one is picked (its id) or the
 -- picker is closed (nil). It never says which game the stray likes best.
@@ -982,10 +982,227 @@ local function playToss(parent, context)
 	return entry.done.Event:Wait()
 end
 
+---------------------------------------------------------------------------
+-- Chin scratches: three spots on the cat's face (both cheeks and the chin)
+-- light up one at a time, in a random order. Tap the lit spot to scratch it;
+-- the cat leans in and purrs. All three is good, one or two okay. Untimed
+-- overall: Start begins the run, and each spot is lit for `glow` seconds.
+---------------------------------------------------------------------------
+
+-- In the head's own space; the head faces -Z like the body, and its front
+-- face is at z = -0.55 and coat patches sit at -0.6, so the spots float
+-- just in front of both. The cat's +X is the screen's left.
+local SCRATCH_SPOTS = {
+	{ name = "CheekA", offset = Vector3.new(0.4, -0.25, -0.75), pose = CFrame.Angles(0, 0.12, -0.16) },
+	{ name = "Chin", offset = Vector3.new(0, -0.48, -0.75), pose = CFrame.Angles(0.2, 0, 0) },
+	{ name = "CheekB", offset = Vector3.new(-0.4, -0.25, -0.75), pose = CFrame.Angles(0, -0.12, 0.16) },
+}
+local SPOT_STUDS = 0.75 -- the tap target; the dot drawn inside it is smaller
+local SPOT_IDLE = Color3.fromRGB(250, 196, 214)
+local SQUINT_EYE = Vector3.new(0.2, 0.07, 0.1)
+
+local function playScratch(parent, context)
+	local config = RescueConfig.MiniGames.Scratch
+	local model = context.model
+	local body = model.PrimaryPart
+	local rest = body.CFrame
+	local head = model:FindFirstChild("Head") or body
+	local entry = open(Instance.new("Frame"))
+	local line, startButton = strip(parent, entry.frame, config.title, "", "Start")
+	closeButton(entry.frame, entry, 36)
+	table.insert(entry.cleanups, closeUp(model))
+
+	local eyes = {}
+	for _, name in { "LeftEye", "RightEye" } do
+		local eye = model:FindFirstChild(name)
+		if eye then
+			table.insert(eyes, eye)
+		end
+	end
+
+	-- One spot drawn on the face per place. Taps are checked against the lit
+	-- spot's circle on screen (buttons inside a BillboardGui did not get clicks).
+	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local spots = {}
+	for _, info in SCRATCH_SPOTS do
+		local anchor = Instance.new("Attachment")
+		anchor.Name = "Scratch" .. info.name
+		anchor.Position = info.offset
+		anchor.Parent = head
+		local tag = Instance.new("BillboardGui")
+		tag.Name = "Scratch" .. info.name
+		tag.Adornee = anchor
+		tag.Size = UDim2.fromScale(SPOT_STUDS, SPOT_STUDS) -- studs, so it stays on the face
+		tag.AlwaysOnTop = false -- drawn on top it did not show at all; the face is clear in front
+		tag.ResetOnSpawn = false
+		tag.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+		tag.Parent = playerGui
+		local dot = Instance.new("Frame")
+		dot.Name = "Dot"
+		dot.AnchorPoint = Vector2.new(0.5, 0.5)
+		dot.Position = UDim2.fromScale(0.5, 0.5)
+		dot.Size = UDim2.fromScale(0.45, 0.45)
+		dot.BackgroundColor3 = SPOT_IDLE
+		dot.BackgroundTransparency = 0.45
+		dot.Parent = tag
+		round(dot, 999)
+		local ring = Instance.new("UIStroke")
+		ring.Color = Color3.new(1, 1, 1)
+		ring.Thickness = 2
+		ring.Transparency = 1
+		ring.Parent = dot
+		table.insert(spots, { info = info, anchor = anchor, tag = tag, dot = dot, ring = ring })
+	end
+	table.insert(entry.cleanups, function()
+		for _, spot in spots do
+			spot.tag:Destroy()
+			spot.anchor:Destroy()
+		end
+		for _, eye in eyes do
+			eye.Size = OPEN_EYE
+		end
+		if body.Parent then
+			body.CFrame = rest
+		end
+	end)
+
+	-- A fresh random order each game.
+	local order = { 1, 2, 3 }
+	for i = #order, 2, -1 do
+		local j = math.random(i)
+		order[i], order[j] = order[j], order[i]
+	end
+
+	local index = 0 -- which spot in `order` is up
+	local phase = "ready" -- ready, gap, lit, purr, over
+	local phaseAt = 0
+	local caught = 0
+	local purrSpot = nil
+
+	local function spotText()
+		return "Spot " .. index .. " of " .. config.spots .. ". "
+	end
+	line.Text = "Three spots will glow on their face, one at a time. Press Start, then tap each one."
+
+	local function setLit(spot, lit)
+		spot.dot.BackgroundColor3 = if lit then PINK else SPOT_IDLE
+		spot.dot.BackgroundTransparency = if lit then 0 else 0.45
+		spot.dot.Size = UDim2.fromScale(0.45, 0.45)
+		spot.ring.Transparency = if lit then 0 else 1
+	end
+
+	local function nextSpot(text)
+		if index >= config.spots then
+			phase = "over"
+			line.Text = text
+			for _, spot in spots do
+				spot.tag.Enabled = false
+			end
+			finish(entry, model, MiniGameRules.gradeHits(caught, config.spots))
+			return
+		end
+		index += 1
+		phase = "gap"
+		phaseAt = os.clock()
+		line.Text = (if text then text .. " " else "") .. spotText() .. "Watch for the glow."
+	end
+
+	local function setEyes(size, seconds)
+		for _, eye in eyes do
+			TweenService:Create(eye, TweenInfo.new(seconds, Enum.EasingStyle.Sine), { Size = size }):Play()
+		end
+	end
+
+	local function scratch(spot)
+		caught += 1
+		setLit(spot, false)
+		if index >= config.spots then
+			nextSpot("Purr…")
+			return
+		end
+		floatText(model, "purr ♥", PINK, 28)
+		setEyes(SQUINT_EYE, 0.15)
+		purrSpot = spot
+		phase = "purr"
+		phaseAt = os.clock()
+		line.Text = "Purr… That's the spot."
+	end
+
+	-- A tap counts when it lands inside the lit spot's whole tap circle.
+	local tapped = UserInputService.InputBegan:Connect(function(input)
+		local kind = input.UserInputType
+		if phase ~= "lit" or (kind ~= Enum.UserInputType.MouseButton1 and kind ~= Enum.UserInputType.Touch) then
+			return
+		end
+		local spot = spots[order[index]]
+		local centre, inFront = workspace.CurrentCamera:WorldToScreenPoint(spot.anchor.WorldPosition)
+		local radius = math.max(spot.tag.AbsoluteSize.X / 2, 24)
+		if inFront and (Vector2.new(input.Position.X, input.Position.Y) - Vector2.new(centre.X, centre.Y)).Magnitude <= radius then
+			scratch(spot)
+		end
+	end)
+
+	startButton.Activated:Connect(function()
+		if phase ~= "ready" then
+			return
+		end
+		startButton.Text = "Scratching…"
+		startButton.BackgroundColor3 = SOFT
+		startButton.TextColor3 = MUTED
+		startButton.AutoButtonColor = false
+		nextSpot(nil)
+	end)
+
+	local ticker = RunService.Heartbeat:Connect(function()
+		if phase == "ready" or phase == "over" then
+			return
+		end
+		local now = os.clock()
+		local t = now - phaseAt
+		if phase == "gap" then
+			if t >= config.gap then
+				phase = "lit"
+				phaseAt = now
+				setLit(spots[order[index]], true)
+				line.Text = spotText() .. "Tap the glowing spot!"
+			end
+		elseif phase == "lit" then
+			local spot = spots[order[index]]
+			-- A gentle pulse, so the lit spot is easy to find.
+			local pulse = 0.5 + 0.08 * math.sin(t * 12)
+			spot.dot.Size = UDim2.fromScale(pulse, pulse)
+			if t >= config.glow then
+				setLit(spot, false)
+				nextSpot("It faded. That's fine.")
+			end
+		elseif phase == "purr" then
+			-- The cat leans into the scratch, then settles back.
+			local s = math.sin(math.pi * math.clamp(t / config.purrSeconds, 0, 1))
+			if body.Parent then
+				body.CFrame = rest * purrSpot.info.pose:Lerp(CFrame.new(), 1 - s)
+			end
+			if t >= config.purrSeconds then
+				if body.Parent then
+					body.CFrame = rest
+				end
+				setEyes(OPEN_EYE, 0.15)
+				nextSpot(nil)
+			end
+		end
+	end)
+	table.insert(entry.cleanups, function()
+		ticker:Disconnect()
+		tapped:Disconnect()
+	end)
+
+	return entry.done.Event:Wait()
+end
+
 local GAMES = {
 	Blink = playBlink,
 	Feather = playFeather,
 	Toss = playToss,
+	Scratch = playScratch,
 }
 
 -- Plays one game in a close-up of the stray and yields until it ends:
