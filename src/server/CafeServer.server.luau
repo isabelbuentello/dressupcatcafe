@@ -31,7 +31,7 @@ local remotes = Instance.new("Folder")
 remotes.Name = "Remotes"
 for _, name in {
 	"OpenDressUp", "RequestWear", "RequestSetMode", "DressUpResult", "RequestPet", "PetResult",
-	"BuyItem", "ShopResult", "EconomyUpdate",
+	"BuyItem", "ShopResult", "EconomyUpdate", "CustomerVisit", "CustomerSale",
 } do
 	local remote = Instance.new("RemoteEvent")
 	remote.Name = name

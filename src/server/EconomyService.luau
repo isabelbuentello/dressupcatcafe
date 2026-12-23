@@ -16,6 +16,8 @@ local DressUp = require(ServerScriptService:WaitForChild("DressUp"))
 
 local BUY_LIMIT = 5 -- requests allowed per window
 local BUY_WINDOW = 2 -- seconds
+local FIRST_VISIT_SECONDS = 8 -- so a new player sees a customer quickly
+local CUSTOMER_COLORS = 5 -- the client picks a look from this many
 
 local EconomyService = {}
 
@@ -74,6 +76,11 @@ function EconomyService.onJoin(player, data, slot)
 		slot = slot,
 		pending = 0,
 		away = { seconds = away, coins = coins },
+		-- Customers. The first one comes soon after joining; later ones follow
+		-- EconomyRules.visitInterval.
+		nextVisitAt = os.clock() + FIRST_VISIT_SECONDS,
+		nextVisitId = 0,
+		visits = {}, -- [visit id] = { leaveAt = server time, tableIndex }
 	}
 	return states[player].away
 end
@@ -127,6 +134,78 @@ local function handleBuy(player, category, itemId)
 	})
 end
 
+-- A customer reaches the register: pay out the whole coins earned so far.
+-- Nothing happens if the owner left or the visit was dropped meanwhile.
+local function completeSale(player, visitId)
+	local state = states[player]
+	if not state or not state.visits[visitId] or player.Parent ~= Players then
+		return
+	end
+	local amount, rest = EconomyRules.takeWholeCoins(state.pending)
+	state.pending = rest
+	if amount > 0 then
+		setCoins(player, state.data, state.data.coins + amount)
+	end
+	remotes.CustomerSale:FireAllClients(state.slot, visitId, amount)
+end
+
+-- A table nobody is sitting at, or 0 to just buy and leave.
+local function pickTable(state)
+	if math.random() >= MenuConfig.TABLE_CHANCE then
+		return 0
+	end
+	local taken = {}
+	for _, visit in state.visits do
+		taken[visit.tableIndex] = true
+	end
+	local free = {}
+	for i in CatConfig.Layout.TABLES do
+		if not taken[i] then
+			table.insert(free, i)
+		end
+	end
+	return if #free > 0 then free[math.random(#free)] else 0
+end
+
+-- Plans one customer ahead of time. Every client acts the visit out from these
+-- timestamps; the server only has to pay at registerAt.
+local function scheduleVisit(player, state)
+	local now = workspace:GetServerTimeNow()
+	for id, visit in state.visits do
+		if visit.leaveAt <= now then
+			state.visits[id] = nil
+		end
+	end
+
+	local count = 0
+	for _ in state.visits do
+		count += 1
+	end
+	if os.clock() < state.nextVisitAt or count >= MenuConfig.MAX_CUSTOMERS then
+		return
+	end
+	state.nextVisitAt = os.clock() + EconomyRules.visitInterval(state.data.ownedMenu)
+
+	state.nextVisitId += 1
+	local id = state.nextVisitId
+	local registerAt = now + MenuConfig.WALK_IN_SECONDS
+	local tableIndex = pickTable(state)
+	local sitSeconds = math.random(MenuConfig.SIT_MIN, MenuConfig.SIT_MAX)
+	local leaveAt = registerAt + MenuConfig.REGISTER_PAUSE
+		+ (if tableIndex > 0 then 3 + sitSeconds + MenuConfig.WALK_OUT_SECONDS else MenuConfig.WALK_OUT_SECONDS)
+	state.visits[id] = { leaveAt = leaveAt, tableIndex = tableIndex }
+
+	remotes.CustomerVisit:FireAllClients({
+		slot = state.slot,
+		id = id,
+		color = math.random(CUSTOMER_COLORS),
+		registerAt = registerAt,
+		tableIndex = tableIndex,
+		sitSeconds = sitSeconds,
+	})
+	task.delay(MenuConfig.WALK_IN_SECONDS, completeSale, player, id)
+end
+
 local function getState(player)
 	local deadline = os.clock() + 15
 	local state = states[player]
@@ -159,6 +238,12 @@ local function makeDebugHook()
 				rate = EconomyService.currentRate(player, state.data),
 				away = state.away,
 			}
+		elseif command == "visits" and state then
+			local count = 0
+			for _ in state.visits do
+				count += 1
+			end
+			return { active = count, nextIn = state.nextVisitAt - os.clock() }
 		elseif command == "setCoins" and state then
 			setCoins(player, state.data, value)
 			return true
@@ -187,6 +272,7 @@ function EconomyService.init(remoteFolder)
 			for player, state in states do
 				if player.Parent == Players then
 					state.pending += EconomyService.currentRate(player, state.data) / 60
+					scheduleVisit(player, state)
 				end
 			end
 		end

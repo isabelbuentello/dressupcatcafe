@@ -2,7 +2,7 @@
 
 This page collects the design decisions the project owner made personally, and why each one makes the game better. It only lists choices marked **Decided** in `docs/PROJECT.md` or made by the owner during development. Suggested defaults (marked Proposed) are left out, even where the owner has accepted them.
 
-Last updated: 2026-12-22.
+Last updated: 2026-12-22. Technical and engineering decisions are in `TECHNICAL-CHOICES.md`.
 
 ---
 
