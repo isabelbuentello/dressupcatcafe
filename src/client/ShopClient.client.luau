@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local MenuConfig = require(ReplicatedStorage:WaitForChild("MenuConfig"))
 local FurnitureConfig = require(ReplicatedStorage:WaitForChild("FurnitureConfig"))
+local RescueConfig = require(ReplicatedStorage:WaitForChild("RescueConfig"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local buyItem = remotes:WaitForChild("BuyItem")
 local placeFurniture = remotes:WaitForChild("PlaceFurniture")
@@ -117,12 +118,29 @@ close.Size = UDim2.fromOffset(32, 32)
 close.Position = UDim2.new(1, -42, 0, 10)
 round(close, 16)
 
-local menuTab = button(panel, "Menu", PINK)
-menuTab.Size = UDim2.new(0.5, -20, 0, 34)
-menuTab.Position = UDim2.fromOffset(16, 48)
-local furnitureTab = button(panel, "Furniture", SOFT, MUTED)
-furnitureTab.Size = UDim2.new(0.5, -20, 0, 34)
-furnitureTab.Position = UDim2.new(0.5, 4, 0, 48)
+-- Three tabs in a row: Menu, Furniture, Treats.
+local tabRow = Instance.new("Frame")
+tabRow.Name = "Tabs"
+tabRow.Size = UDim2.new(1, -32, 0, 34)
+tabRow.Position = UDim2.fromOffset(16, 48)
+tabRow.BackgroundTransparency = 1
+tabRow.Parent = panel
+local tabLayout = Instance.new("UIListLayout")
+tabLayout.FillDirection = Enum.FillDirection.Horizontal
+tabLayout.Padding = UDim.new(0, 6)
+tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+tabLayout.Parent = tabRow
+local function tab(text, order)
+	local t = button(tabRow, text, SOFT, MUTED)
+	t.Name = text .. "Tab"
+	t.LayoutOrder = order
+	t.Size = UDim2.new(1 / 3, -4, 1, 0)
+	t.TextSize = 15
+	return t
+end
+local menuTab = tab("Menu", 1)
+local furnitureTab = tab("Furniture", 2)
+local treatsTab = tab("Treats", 3)
 
 local function makeList(name)
 	local list = Instance.new("ScrollingFrame")
@@ -143,21 +161,26 @@ local function makeList(name)
 end
 local menuList = makeList("MenuList")
 local furnitureList = makeList("FurnitureList")
+local treatsList = makeList("TreatsList")
 
 local status = label(panel, "", 14, PINK)
 status.Size = UDim2.new(1, -32, 0, 32)
 status.Position = UDim2.new(0, 16, 1, -40)
 status.TextWrapped = true
 
--- The active tab is filled pink; the other is plain. Its words say which is which.
+-- The active tab is filled pink; the others are plain. Their words say which is which.
+local tabs = {
+	Menu = { button = menuTab, list = menuList },
+	Furniture = { button = furnitureTab, list = furnitureList },
+	Treats = { button = treatsTab, list = treatsList },
+}
 local function showTab(name)
-	local onMenu = name == "Menu"
-	menuList.Visible = onMenu
-	furnitureList.Visible = not onMenu
-	menuTab.BackgroundColor3 = if onMenu then PINK else SOFT
-	menuTab.TextColor3 = if onMenu then Color3.new(1, 1, 1) else MUTED
-	furnitureTab.BackgroundColor3 = if onMenu then SOFT else PINK
-	furnitureTab.TextColor3 = if onMenu then MUTED else Color3.new(1, 1, 1)
+	for tabName, parts in tabs do
+		local on = tabName == name
+		parts.list.Visible = on
+		parts.button.BackgroundColor3 = if on then PINK else SOFT
+		parts.button.TextColor3 = if on then Color3.new(1, 1, 1) else MUTED
+	end
 	status.Text = ""
 end
 showTab("Menu")
@@ -194,12 +217,12 @@ local function rowFrame(parent, id, order)
 	round(row, 10)
 	local name = label(row, "", 16)
 	name.Name = "Title"
-	name.Size = UDim2.new(1, -120, 0, 24)
+	name.Size = UDim2.new(1, -144, 0, 24)
 	name.Position = UDim2.fromOffset(12, 4)
 	name.TextXAlignment = Enum.TextXAlignment.Left
 	local info = label(row, "", 13, MUTED, Enum.Font.Gotham)
 	info.Name = "Info"
-	info.Size = UDim2.new(1, -120, 0, 18)
+	info.Size = UDim2.new(1, -144, 0, 18)
 	info.Position = UDim2.fromOffset(12, 28)
 	info.TextXAlignment = Enum.TextXAlignment.Left
 	return row, name, info
@@ -208,8 +231,8 @@ end
 local function buyButton(row)
 	local buy = button(row, "", PINK)
 	buy.Name = "Buy"
-	buy.Size = UDim2.fromOffset(100, 36)
-	buy.Position = UDim2.new(1, -108, 0, 8)
+	buy.Size = UDim2.fromOffset(124, 36) -- fits "Need 2000 coins" on a phone
+	buy.Position = UDim2.new(1, -132, 0, 8)
 	buy.TextSize = 14
 	return buy
 end
@@ -296,6 +319,18 @@ for order, id in FurnitureConfig.itemOrder() do
 	furnitureRows[id] = { row = row, info = info, buy = buy, spots = spots, remove = remove }
 end
 
+-- Treats are used up near a stray, so they can be bought again and again.
+local treatRow, treatName, treatInfo = rowFrame(treatsList, "Treat", 1)
+treatName.Text = "Treats"
+local treatBuy = buyButton(treatRow)
+treatBuy.Activated:Connect(function()
+	if request(function()
+		buyItem:FireServer("Treat", "Treat")
+	end, "Treat added!") then
+		treatBuy.Text = "..."
+	end
+end)
+
 local function paintBuy(buy, owned, cost)
 	if owned then
 		buy.Text = "Owned"
@@ -303,12 +338,12 @@ local function paintBuy(buy, owned, cost)
 		buy.TextColor3 = GREEN
 		buy.AutoButtonColor = false
 	elseif coins < cost then
-		buy.Text = "Need " .. cost
+		buy.Text = "Need $" .. cost
 		buy.BackgroundColor3 = SOFT
 		buy.TextColor3 = MUTED
 		buy.AutoButtonColor = true
 	else
-		buy.Text = "Buy " .. cost
+		buy.Text = "Buy for $" .. cost
 		buy.BackgroundColor3 = PINK
 		buy.TextColor3 = Color3.new(1, 1, 1)
 		buy.AutoButtonColor = true
@@ -338,6 +373,8 @@ function paint()
 		end
 		parts.remove.Visible = owned and current ~= nil
 	end
+	treatInfo.Text = "You have " .. (player:GetAttribute("Treats") or 0)
+	paintBuy(treatBuy, false, RescueConfig.TREAT_COST)
 end
 
 local function applyState(state)
@@ -369,6 +406,12 @@ menuTab.Activated:Connect(function()
 end)
 furnitureTab.Activated:Connect(function()
 	showTab("Furniture")
+end)
+treatsTab.Activated:Connect(function()
+	showTab("Treats")
+end)
+player:GetAttributeChangedSignal("Treats"):Connect(function()
+	paint()
 end)
 
 economyUpdate.OnClientEvent:Connect(applyState)

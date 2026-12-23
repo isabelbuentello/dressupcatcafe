@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local MenuConfig = require(ReplicatedStorage:WaitForChild("MenuConfig"))
 local FurnitureConfig = require(ReplicatedStorage:WaitForChild("FurnitureConfig"))
+local RescueConfig = require(ReplicatedStorage:WaitForChild("RescueConfig"))
 
 local EconomyRules = {}
 
@@ -79,6 +80,23 @@ local CATEGORIES = {
 
 -- Buys an item for a save, or explains why not. Changes `data` only on success.
 function EconomyRules.tryBuy(data, category, itemId)
+	-- Treats are used up, so they are counted instead of owned once.
+	if category == "Treat" then
+		if itemId ~= "Treat" then
+			return false, "Unknown item"
+		end
+		local held = data.treats or 0
+		if held >= RescueConfig.MAX_TREATS then
+			return false, "Treat bag full"
+		end
+		if data.coins < RescueConfig.TREAT_COST then
+			return false, "Not enough coins"
+		end
+		data.coins -= RescueConfig.TREAT_COST
+		data.treats = held + 1
+		return true, nil
+	end
+
 	local shop = type(category) == "string" and CATEGORIES[category]
 	if not shop or not shop.config.isValidItem(itemId) then
 		return false, "Unknown item"

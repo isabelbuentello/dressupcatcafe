@@ -113,6 +113,8 @@ local function allowBuy(player)
 	entry.count += 1
 	return entry.count <= BUY_LIMIT
 end
+-- Rescue requests share this limit (step 4a).
+EconomyService.allowRequest = allowBuy
 
 local function copyOwned(owned)
 	local copy = {}
@@ -130,6 +132,7 @@ local function shopState(player, data)
 		ownedMenu = copyOwned(data.ownedMenu),
 		ownedFurniture = copyOwned(data.ownedFurniture),
 		furniture = copyOwned(data.furniture),
+		treats = data.treats or 0,
 	}
 end
 
@@ -150,6 +153,7 @@ local function handleBuy(player, category, itemId)
 	local ok, reason = EconomyRules.tryBuy(data, category, itemId)
 	if ok then
 		setCoins(player, data, data.coins) -- tryBuy already took the cost
+		player:SetAttribute("Treats", data.treats or 0) -- read by the shop and RescueClient
 	end
 	reply(player, data, "Buy", ok, reason)
 end

@@ -12,11 +12,14 @@ local TweenService = game:GetService("TweenService")
 Players.CharacterAutoLoads = false
 
 local CatConfig = require(ReplicatedStorage:WaitForChild("CatConfig"))
+local CatModel = require(ReplicatedStorage:WaitForChild("CatModel"))
 local PlayerData = require(ServerScriptService:WaitForChild("PlayerData"))
 local DressUp = require(ServerScriptService:WaitForChild("DressUp"))
 local EconomyService = require(ServerScriptService:WaitForChild("EconomyService"))
 local FurnitureService = require(ServerScriptService:WaitForChild("FurnitureService"))
 local FurnitureRules = require(ServerScriptService:WaitForChild("FurnitureRules"))
+local RescueAreas = require(ServerScriptService:WaitForChild("RescueAreas"))
+local RescueService = require(ServerScriptService:WaitForChild("RescueService"))
 
 local FLOOR_TOP = 1
 local CAT_HEIGHT = FLOOR_TOP + 0.6 -- a cat body's centre when it stands on the floor
@@ -35,6 +38,7 @@ remotes.Name = "Remotes"
 for _, name in {
 	"OpenDressUp", "RequestWear", "RequestSetMode", "DressUpResult", "RequestPet", "PetResult",
 	"BuyItem", "ShopResult", "EconomyUpdate", "CustomerVisit", "CustomerSale", "PlaceFurniture",
+	"StrayUpdate", "StrayAction",
 } do
 	local remote = Instance.new("RemoteEvent")
 	remote.Name = name
@@ -46,6 +50,9 @@ getDressState.Parent = remotes
 local getEconomyState = Instance.new("RemoteFunction")
 getEconomyState.Name = "GetEconomyState"
 getEconomyState.Parent = remotes
+local getStray = Instance.new("RemoteFunction")
+getStray.Name = "GetStray"
+getStray.Parent = remotes
 remotes.Parent = ReplicatedStorage
 EconomyService.init(remotes)
 
@@ -61,25 +68,28 @@ local function makePart(name, size, cframe, color, parent)
 	return part
 end
 
--- One shared ground under every cafe slot, so players can walk between cafes.
--- Built once at startup and never removed. Its top sits just under the cafe
--- floors (y = 1) so the two surfaces do not flicker where they overlap.
+-- One round lawn under the ring of cafes and the rescue park in the middle,
+-- so players can walk anywhere. Built once at startup and never removed. Its
+-- top sits just under the cafe floors (y = 1) so the two surfaces do not
+-- flicker where they overlap.
 local GROUND_MARGIN = 40
 local GROUND_TOP = 0.95
 do
-	local lastX = (CatConfig.MAX_CAFES - 1) * CatConfig.CAFE_SPACING
-	local width = lastX + CatConfig.CAFE_SIZE + GROUND_MARGIN * 2
-	local depth = CatConfig.CAFE_SIZE + GROUND_MARGIN * 2
+	local radius = CatConfig.CAFE_RING_RADIUS + CatConfig.CAFE_SIZE + GROUND_MARGIN
 	local ground = makePart(
 		"Ground",
-		Vector3.new(width, 1, depth),
-		CFrame.new(lastX / 2, GROUND_TOP - 0.5, 0),
+		Vector3.new(1, radius * 2, radius * 2), -- a cylinder's length runs along X
+		CFrame.new(CatConfig.MAP_CENTER + Vector3.new(0, GROUND_TOP - 0.5, 0)) * CFrame.Angles(0, 0, math.rad(90)),
 		Color3.fromRGB(150, 200, 130), -- placeholder grass; colour theme is undecided
 		nil
 	)
+	ground.Shape = Enum.PartType.Cylinder
 	ground.Material = Enum.Material.Grass
 	ground.Parent = workspace
 end
+
+-- The places where strays turn up, in the middle of the ring (step 4a).
+RescueAreas.build()
 
 -- The counter, register, and customer tables. Placeholder blocks, placed from
 -- CatConfig.Layout so the client's customers walk to the same spots.
@@ -137,32 +147,9 @@ end
 
 -- Placeholder cat made of parts. Swap in a real model later.
 local function buildCat(cat, position)
-	local color = CatConfig.Coats[cat.coat] or Color3.new(1, 1, 1)
-	local model = Instance.new("Model")
+	local model = CatModel.build(cat.coat, position)
 	model.Name = cat.name
-
-	local body = makePart("Body", Vector3.new(1.4, 1.2, 2.4), CFrame.new(position), color, model)
-	body.CanCollide = false
-	model.PrimaryPart = body
-
-	local function attach(name, size, offset, partColor)
-		local part = makePart(name, size, body.CFrame * offset, partColor, model)
-		part.CanCollide = false
-		part.Massless = true
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = body
-		weld.Part1 = part
-		weld.Parent = part
-		part.Anchored = false -- follows the anchored body through the weld
-	end
-
-	local black = Color3.fromRGB(30, 30, 35)
-	attach("Head", Vector3.new(1.3, 1.2, 1.1), CFrame.new(0, 0.7, -1.4), color)
-	attach("LeftEar", Vector3.new(0.35, 0.5, 0.3), CFrame.new(-0.4, 1.5, -1.4), color)
-	attach("RightEar", Vector3.new(0.35, 0.5, 0.3), CFrame.new(0.4, 1.5, -1.4), color)
-	attach("LeftEye", Vector3.new(0.18, 0.25, 0.1), CFrame.new(-0.3, 0.8, -1.96), black)
-	attach("RightEye", Vector3.new(0.18, 0.25, 0.1), CFrame.new(0.3, 0.8, -1.96), black)
-	attach("Tail", Vector3.new(0.3, 0.3, 1.4), CFrame.new(0, 0.5, 1.6) * CFrame.Angles(math.rad(35), 0, 0), color)
+	local body = model.PrimaryPart
 
 	local tag = Instance.new("BillboardGui")
 	tag.Name = "NameTag"
@@ -521,6 +508,35 @@ local function watchForDeath(player, character)
 	end)
 end
 
+-- Builds one saved cat in its owner's cafe and sets it walking. `index` is
+-- its place in data.cats, which picks its starting spot.
+local function spawnCat(player, data, cat, index)
+	local cafe = cafes[player]
+	local origin = CatConfig.cafeOrigin(cafe.slot)
+	-- Rows of five, so later rescues also start inside the walls.
+	local column = (index - 1) % 5
+	local row = (index - 1) // 5
+	local start = origin * CFrame.new((column - 2) * 6, FLOOR_TOP + 0.6, row * 4 - 10)
+	local model = buildCat(cat, start.Position)
+	model.Parent = cafe.folder
+	DressUp.registerCat(player, cat.id, model)
+	DressUp.applyOutfit(model, cat, data.dressMode) -- puts a saved outfit back on
+	addDressUpClick(model, player, cat.id)
+	task.spawn(wander, model, origin, cat, player)
+	return model
+end
+
+-- A rescued cat joining a cafe that is already open. The cat is already in
+-- data.cats; this builds it and greets it with hearts.
+local function addCat(player, cat)
+	local data = PlayerData.get(player)
+	if not (data and cafes[player]) then
+		return
+	end
+	local model = spawnCat(player, data, cat, #data.cats)
+	task.spawn(petHearts, model)
+end
+
 local function onPlayerAdded(player)
 	local data = PlayerData.load(player)
 	if not data then
@@ -543,6 +559,7 @@ local function onPlayerAdded(player)
 	-- Still the same frame as PlayerData.load: nothing above yields, so no save
 	-- has overwritten lastSeen yet.
 	EconomyService.onJoin(player, data, slot)
+	RescueService.onJoin(player, data)
 
 	local folder, origin, spawnPad = buildCafe(player, slot)
 	cafes[player] = { slot = slot, folder = folder }
@@ -557,16 +574,7 @@ local function onPlayerAdded(player)
 	leaderstats.Parent = player
 
 	for i, cat in data.cats do
-		-- Rows of five, so later rescues also start inside the walls.
-		local column = (i - 1) % 5
-		local row = (i - 1) // 5
-		local start = origin * CFrame.new((column - 2) * 6, FLOOR_TOP + 0.6, row * 4 - 10)
-		local model = buildCat(cat, start.Position)
-		model.Parent = folder
-		DressUp.registerCat(player, cat.id, model)
-		DressUp.applyOutfit(model, cat, data.dressMode) -- puts a saved outfit back on
-		addDressUpClick(model, player, cat.id)
-		task.spawn(wander, model, origin, cat, player)
+		spawnCat(player, data, cat, i)
 	end
 
 	player.RespawnLocation = spawnPad
@@ -588,6 +596,7 @@ local function onPlayerRemoving(player)
 	end
 	DressUp.forgetPlayer(player)
 	FurnitureService.forget(player)
+	RescueService.forget(player)
 	lastPet[player] = nil
 	local data = PlayerData.get(player)
 	if data then
@@ -644,6 +653,8 @@ getDressState.OnServerInvoke = function(player)
 	end
 	return { mode = data.dressMode }
 end
+
+RescueService.init(remotes, { addCat = addCat })
 
 Players.PlayerAdded:Connect(onPlayerAdded)
 Players.PlayerRemoving:Connect(onPlayerRemoving)

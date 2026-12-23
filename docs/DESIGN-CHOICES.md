@@ -101,6 +101,38 @@ Last updated: 2026-12-22. Technical and engineering decisions are in `TECHNICAL-
 **Choice:** New cats come from rescuing strays.
 **Why it works:** Every cat arrives with a small story: you earned its trust. That's warmer than buying a cat from a shop.
 
+### Befriending by sneaking, treats, and mini games
+**Choices:** Strays hide in a parking lot, by a dumpster, and in a mini forest. You sneak up slowly; running scares them off. A heart meter, like a Pokémon friendship meter, fills as the stray learns to like you. Treats bought with coins calm a skittish stray. Mini games (next) add hearts, and each stray has a favourite you can guess from how it behaves.
+**Why it works:** Earning trust is something you do, not a button you press three times. Being gentle is the whole skill, which fits a cozy game, and nothing punishes a slow player: a stray never leaves.
+
+### Cafes ring the rescue park
+**Choice:** The six cafes stand in a ring with their open fronts facing a park in the middle, where the parking lot, dumpster and mini forest are.
+**Why it works:** A rescue is a short walk out your own front door, and every player's cafe is equally close to the strays.
+
+### Strays act out their hint
+**Choice:** Every few seconds a stray does what its hint says: chasing a leaf, watching you, rubbing its cheek, flopping over, looking around.
+**Why it works:** Players learn a cat's personality by watching it, not just reading a banner, which also prepares them to guess its favourite mini game.
+
+### Your stray is yours alone
+**Choice:** Each player sees only their own stray.
+**Why it works:** Nobody can steal a stray you've spent ten minutes befriending, and two friends rescuing side by side never compete.
+
+### Rarer cats take more trust
+**Choice:** Four rarities. Common and Uncommon need 5 hearts, Rare needs 7, and Legendary needs 10. A Rare or Legendary stray is announced as "a very special cat".
+**Why it works:** Rare cats feel special because they take longer to win over, not because they earn more. Rarity stays about looks.
+
+### Boys and girls, "they" until you know
+**Choice:** Each stray is a boy or a girl, rolled with its rarity. Until it trusts you it's "they"; the naming window says "It's a girl!" or "It's a boy!", and from then on it's he or she. The album will show which coat-and-gender pairs you've rescued.
+**Why it works:** Finding out is a small reveal at the best moment, and it gives collectors a reason to rescue an orange boy as well as an orange girl.
+
+### A naming card that celebrates the cat
+**Choices:** The naming card shows a little photo of the cat on a pink cushion, its rarity, coat, personality and where it was found. A warm line says the cat likes or trusts you ("She sniffed your hand and started to purr. She trusts you now."), never that the player was chosen.
+**Why it works:** The moment of trust feels earned and personal, without suggesting the cat belongs to the player alone.
+
+### A long name list you can search
+**Choice:** Names come from a list of 200, with 9 suggestions and a "Search for a name…" box, instead of free typing.
+**Why it works:** Players can check whether their favourite cat name is there, and every name is safe to show to other players without text filtering.
+
 ### Adoption is a kind goodbye
 **Choices:**
 - Customers apply to adopt, and the player accepts or denies each application.

@@ -91,12 +91,7 @@ function PlayerData.load(player)
 
 	-- That fill only reaches top-level fields, so each cat needs its own step.
 	for _, cat in data.cats do
-		if cat.outfit == nil then
-			cat.outfit = {}
-		end
-		if cat.discovered == nil then
-			cat.discovered = {}
-		end
+		CatConfig.upgradeCat(cat)
 	end
 
 	profiles[player] = data
@@ -105,6 +100,15 @@ end
 
 function PlayerData.get(player)
 	return profiles[player]
+end
+
+-- Saves now, in the background, for moments worth keeping right away (a stray
+-- appearing or joining). The autosave still runs as usual.
+function PlayerData.saveNow(player)
+	local data = profiles[player]
+	if data then
+		task.spawn(save, player, data)
+	end
 end
 
 -- Call when a player leaves.

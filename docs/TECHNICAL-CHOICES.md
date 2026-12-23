@@ -32,12 +32,22 @@ Last updated: 2026-12-22.
 ### One shared ground, built once
 **Chose,** 2026-12-22, during the first two-player test.
 
-One large part under all 6 cafe slots. It's built once when the server starts and sized from `MAX_CAFES`, `CAFE_SPACING` and `CAFE_SIZE`, so it still fits if those numbers change. Its top sits 0.05 studs below the cafe floors.
+One large round part under all 6 cafe slots, which stand in a ring around the rescue park (since step 4a). It's built once when the server starts and sized from `CAFE_RING_RADIUS` and `CAFE_SIZE`, so it still fits if those numbers change. Its top sits 0.05 studs below the cafe floors.
 
 **Why it matters:**
 - One part instead of many tiles is cheaper to draw and to send to players.
 - Sitting just below the floors prevents flickering where two surfaces overlap.
 - Because it's built from config values, it can't drift out of step with the cafe layout.
+
+### Stray acts are drawn on the player's screen only
+**Chose,** 2026-12-23, step 4a.
+
+The little act a stray does every 3 to 5 seconds (chasing a leaf, flopping over) is played by the player's own script, by moving the drawn cat between poses. The server never hears about it.
+
+**Why it matters:**
+- No network traffic, however many players are rescuing at once.
+- The server's idea of where the stray sits never changes, so sneaking, hearts and spooking work exactly as before.
+- Acts only play within 60 studs of the player, so a stray nobody is watching costs nothing.
 
 ---
 

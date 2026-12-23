@@ -154,4 +154,32 @@ return function(t)
 		expect.equal(reason, "Not enough coins")
 		expect.equal(d.coins, 299)
 	end)
+
+	t.test("buying a treat adds one and charges 25", function()
+		local d = save(100)
+		expect.truthy(Rules.tryBuy(d, "Treat", "Treat"))
+		expect.equal(d.coins, 75)
+		expect.equal(d.treats, 1)
+		expect.truthy(Rules.tryBuy(d, "Treat", "Treat"))
+		expect.equal(d.treats, 2)
+	end)
+
+	t.test("treats are refused when broke, full, or misnamed", function()
+		local d = save(10)
+		local ok, reason = Rules.tryBuy(d, "Treat", "Treat")
+		expect.falsy(ok)
+		expect.equal(reason, "Not enough coins")
+		expect.equal(d.coins, 10)
+
+		d = save(100)
+		d.treats = 99
+		ok, reason = Rules.tryBuy(d, "Treat", "Treat")
+		expect.equal(reason, "Treat bag full")
+		expect.equal(d.coins, 100)
+		expect.equal(d.treats, 99)
+
+		ok, reason = Rules.tryBuy(d, "Treat", "Cookie")
+		expect.equal(reason, "Unknown item")
+		expect.equal(d.coins, 100)
+	end)
 end

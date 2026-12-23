@@ -57,10 +57,11 @@ Last checked against the code: 2026-12-22.
 | 1c. Personality movement | Done. Each personality has its own speed, rest length, and choice of destination in `CatConfig.Personalities`. Measured over 70 seconds: Shy started 5 walks and rested 14.9 studs out of a possible 15 from the centre, Chaotic started 33 walks, and Clingy sat 7.7 studs from its owner against 21.7 and 18.6 for the other two. Lazy and Curious are written but no cat uses them yet. |
 | 2. Cat dress-up and mode toggle | Built. Four items worn in any combination, both modes, click-to-open menu, three mood states, preferences revealed as they are tried, and server-side validation on every request. One "Done when" box in 4.3 is still open because it needs real saving. |
 | 2b. Petting | Changed. The `ProximityPrompt` was removed because it covered the cat and blocked clicks. Petting is now a button in the dress-up menu with a hop-and-hearts animation. Owner-only for now; see "Deferred" below. |
-| 1d. Shared ground | Done. One grass part, 520 by 120 studs, is built once at server start under all 6 cafe slots with a 40-stud margin, so players can walk between cafes. Its top is at y 0.95, just under the cafe floors, so they do not flicker. Its size comes from `MAX_CAFES`, `CAFE_SPACING` and `CAFE_SIZE`. Proposed: not in the original plan, and the colour is a placeholder. Checked in a solo test by standing at three spots between and in front of cafes. |
+| 1d. Shared ground | Done. One round grass part, 344 studs across, is built once at server start under all 6 cafe slots with a 40-stud margin, so players can walk between cafes. Its top is at y 0.95, just under the cafe floors, so they do not flicker. Its size comes from `CAFE_RING_RADIUS`, `CAFE_SIZE` and the margin. Since 4a the 6 cafes stand in a ring 92 studs from `MAP_CENTER`, open fronts facing the rescue park in the middle (Proposed). Proposed: not in the original plan, and the colour is a placeholder. Checked in a solo test by standing at three spots between and in front of cafes. |
 | 3a. Menu, coins, customers, offline | Done, merged into `main` on 2026-12-22. Five menu items bought from a Shop panel, passive income every second (base rate plus 5% per happy cat, capped at 25%), customers drawn by each client that walk to the register and sometimes sit, a "$ +N" pop on each sale, a coin counter, and a "While you were away" card. Petting no longer pays a coin. Tested in Studio: 17 unit tests for the money rules; income over 32 s; buying, re-buying, unknown items and the rate limit; offline pay and the 8-hour cap using `STUDIO_FAKE_AWAY_SECONDS`; leaving pays the leftover part-coin once; visit timing with 1 and 5 items; a customer's full walk, seat and exit; the shop and card clicked with the mouse; the layout on an iPhone 7 screen; a respawn; two players in a Server & Clients test, each seeing the other's customers and "$" pops (passed, run by the owner on 2026-12-22). Not tested: real saving and a real rejoin (needs publishing), the 3-customer cap actually being reached, the late-arrival and draw-distance branches of the customer script, and a player leaving while a customer is mid-walk. |
 | 3b. Furniture | Done, merged into `main` on 2026-12-22. A Cat Bed (150), Sofa (300) and Cat Tree (500) bought from the shop's Furniture tab and placed in three numbered spots at the front of the cafe, with buttons to move or remove them. Cats walk to placed furniture and rest there twice as long, choosing their favourite most often; Curious cats visit more. +2% income per cat whose favourite is placed, up to +10%. Spot ids are saved as strings (`Spot1`–`Spot3`) so a save with gaps still saves. Tested in Studio: 29 unit tests (12 new); buying, placing, moving, removing, and the bonus (2.08 with Bed and Sofa, 2.12 with all three); bad and spammed requests; cats over 162 s (Mochi chose her Bed 3 times and the Sofa 0, Biscuit his Sofa 7 times and the Bed 4); a cat dropping to the floor 0.07 s after its furniture was removed; no furniture means no change; real mouse clicks through the Furniture tab; an iPhone 7 screen; a respawn. Not tested: real saving (needs publishing), two players seeing each other's furniture, and a visitor's request in play (checked by reading: it can only change the sender's own cafe). |
-| 4 and later | Not started |
+| 4a. Rescue | Built on branch `step-4a-rescue`, not yet merged. A stray appears every 10 minutes of play (the first after 2) in one of three rescue areas in a park in the middle of the ring of cafes: a parking lot, a dumpster, and a mini forest. Every 3 to 5 seconds, while the player is within 60 studs, the stray acts out its hint: a Chaotic one chases a leaf in a circle, a Shy one crouches and watches you, a Clingy one rubs its cheek side to side, a Lazy one flops over and sniffs, and a Curious one looks at you and then around. Only the drawing moves; the server's spot never changes. A corner banner says where; Rare and Legendary strays are "very special". Each player sees only their own stray. In an area a Sneak button (or C, or L3 on a gamepad) slows the player to walk speed 6. Staying close and calm fills a heart meter; running at the stray costs a heart and sends it to another spot. Treats (25 coins, from a new Treats tab in the shop; shop buttons now read "Buy for $N" or "Need $N") add a heart and calm the stray for a minute. A full meter opens a naming card: "It's a girl!" or "It's a boy!", a little photo of the cat on a pink cushion (gold frame for Legendary), its rarity, coat, personality and where it was found, and a warm line about it liking or trusting you (never about the player being chosen). The player picks a name from "Choose from 200 cat names" with a "Search for a name…" box. The cat then joins the cafe. Rarity is rolled when the stray appears: Common, Uncommon, Rare, or Legendary, needing 5, 5, 7, or 10 hearts. A full cafe (8 cats) keeps the stray waiting. Tested in Studio: 47 unit tests (16 new, one checking the ring of cafes); the whole rescue clicked through with the mouse (buy treats, sneak, treat, "Too soon", the naming window, search, join); hearts from standing close; a spook and the stray moving; teleports and repeat runs not counting; bad and spammed requests; a full cafe; a simulated rejoin keeping the stray and its hearts; a respawn mid-rescue; each of the five acts; customers and cats inside a turned cafe; the naming card on desktop and an iPhone 7 screen (search, pick, join); and the shop buttons' fit. Not tested: real saving and a real rejoin (needs publishing), two players in the same area (owner to run), a real touchscreen or gamepad, and the meow (no sound chosen yet). The mini games (4b) and adoptions (4c) come next. |
+| 4b, 4c and later | Not started |
 
 ### Files
 
@@ -82,6 +83,14 @@ Last checked against the code: 2026-12-22.
 | `src/server/FurnitureRules.luau` | ModuleScript | ServerScriptService |
 | `src/server/FurnitureService.luau` | ModuleScript | ServerScriptService |
 | `tests/cases/FurnitureRules_Test.luau` | ModuleScript | ServerStorage.UnitTest.Cases |
+| `src/shared/RescueConfig.luau` | ModuleScript | ReplicatedStorage |
+| `src/shared/CatNames.luau` | ModuleScript | ReplicatedStorage |
+| `src/shared/CatModel.luau` | ModuleScript | ReplicatedStorage |
+| `src/server/RescueRules.luau` | ModuleScript | ServerScriptService |
+| `src/server/RescueService.luau` | ModuleScript | ServerScriptService |
+| `src/server/RescueAreas.luau` | ModuleScript | ServerScriptService |
+| `src/client/RescueClient.client.luau` | LocalScript | StarterPlayer.StarterPlayerScripts |
+| `tests/cases/RescueRules_Test.luau` | ModuleScript | ServerStorage.UnitTest.Cases |
 
 `ServerScriptService.UnitTestRunner` is a Studio-only Script that runs the unit tests on Play. It has no repo file; keep it Disabled except when running tests.
 
@@ -95,10 +104,10 @@ The place file is `catcafe.rbxl`. The cafe is built by script when a player join
 
 Found by comparing the code to sections 4 and 6 on 2026-12-22. None of these are bugs in what was built; they are places where the code and this file disagree.
 
-- **`rarity` and `locked` are saved but unused.** Nothing reads them yet. They belong to step 4. `likesFurniture` is read since step 3b. `personality` is now read by the movement code.
+- **`locked` is saved but unused.** It belongs to adoptions (4c). `rarity` is set on rescued cats since 4a. `likesFurniture` is read since step 3b. `personality` is now read by the movement code.
 - **One sulk detail differs, deliberately.** 4.3 says a cat returns to Content after being Grumpy. The code returns it to whatever is correct at that moment, so a cat still wearing its liked item goes back to Happy rather than Content. Change 4.3 or the code if Content was meant literally.
 - **Naming differs from 6.2.** The plan expects `OutfitConfig` and `OutfitService`. Outfit items live in `CatConfig` and the service is `DressUp`. Cat movement and mood sit in `CafeServer` and `DressUp` rather than a `CatService`.
-- **Remote names differ from 6.4.** The plan lists `SetOutfit` and `SetDressMode`. The code uses `RequestWear` and `RequestSetMode`, plus `OpenDressUp`, `DressUpResult`, `RequestPet`, `PetResult`, and `GetDressState`. `RequestWear` takes an item name, not a slot and item ID. Step 3a adds `BuyItem` (as planned), plus `ShopResult`, `EconomyUpdate`, `CustomerVisit`, `CustomerSale`, and the `GetEconomyState` RemoteFunction. Step 3b adds `PlaceFurniture` (as planned).
+- **Remote names differ from 6.4.** The plan lists `SetOutfit` and `SetDressMode`. The code uses `RequestWear` and `RequestSetMode`, plus `OpenDressUp`, `DressUpResult`, `RequestPet`, `PetResult`, and `GetDressState`. `RequestWear` takes an item name, not a slot and item ID. Step 3a adds `BuyItem` (as planned), plus `ShopResult`, `EconomyUpdate`, `CustomerVisit`, `CustomerSale`, and the `GetEconomyState` RemoteFunction. Step 3b adds `PlaceFurniture` (as planned). Step 4a replaces the planned `FeedStray` with `StrayAction`, `StrayUpdate`, and the `GetStray` RemoteFunction (see 6.4).
 - **No closet.** 4.3 says a thrown-off item returns to the player's closet. There is no inventory yet; the four items are always available, which matches "the four starter items are free".
 
 ### Deferred
@@ -113,15 +122,19 @@ Found by comparing the code to sections 4 and 6 on 2026-12-22. None of these are
 - A player leaving and freeing their slot. Close one client during a Server & Clients test, add a new player, and check that they get the freed slot.
 - A full server of 6 players. Two players were tested on 2026-12-22.
 - Menus on a phone screen.
+- Two players rescuing in the same area at once. Each should see only their own stray, and one player running at the other's stray should change nothing. Run it in a Server & Clients test.
 - The personality numbers in `CatConfig.Personalities` are Proposed and have not been tuned by eye. They were measured, not judged. Watch them in a playtest and adjust.
 
 ### Known issues
 - **No session lock.** Two servers could load the same player at once and overwrite each other. Fix this before public release.
-- **Dev tools to remove or disable before release.** `CatConfig.STUDIO_FAKE_AWAY_SECONDS` (must stay `nil`), `CatConfig.STUDIO_START_COINS` (10,000 test coins in Studio; set to `nil`), the `ServerStorage.EconomyDebug` hook (Studio only, but still code), the `ServerStorage.UnitTest` harness, and `ServerScriptService.UnitTestRunner`.
+- **Dev tools to remove or disable before release.** `CatConfig.STUDIO_FAKE_AWAY_SECONDS` (must stay `nil`), `CatConfig.STUDIO_START_COINS` (10,000 test coins in Studio; set to `nil`), `RescueConfig.STUDIO_STRAY_SECONDS` (strays every 30 s in Studio; set to `nil`), the `ServerStorage.EconomyDebug` and `ServerStorage.RescueDebug` hooks (Studio only, but still code), the `ServerStorage.UnitTest` harness, and `ServerScriptService.UnitTestRunner`.
 - **Phone layout of the dress-up buttons.** On an iPhone 7 screen the Roblox jump button covers part of the Mode button, and the dress-up menu (282 px tall) runs off the top of the screen. Found during 3a; not fixed, since it is the step 2 menu.
 - **Cats glide through furniture.** A cat walks in a straight line, so it can pass through a piece on its way up to or down from another one. Placeholder movement; fine until real animation.
 - **Only one owned furniture row fits on a small phone at a time.** The list scrolls. Fine for three pieces; revisit if more are added.
 - **Customer figures stay after their owner leaves.** A customer already walking finishes its walk on other players' screens; no sale is paid. Harmless, cosmetic.
+- **No meow yet.** `RescueConfig.MEOW_ASSET` is empty, so a stray appears silently with only the banner. Pick a meow sound and put its asset id there.
+- **Stray hearts hide behind props.** The heart meter is drawn in the world, so a tree or car between the player and the stray hides it. Showing it on top of everything did not draw in Studio.
+- **A full cafe has no way out yet.** The stray waits, but the only way to make room is adoption (4c).
 - **Placeholder art.** Cats are made of block parts.
 - **The cafe has three walls.** Floor, back, left, and right. There is no front wall, so the room is open on one side, which is also how players walk out to the shared ground.
 - **The shared ground has no edge walls.** Walking off it kills the player, who respawns in their own cafe.
@@ -178,11 +191,14 @@ The MVP is steps 1 to 7 in the build order. Each feature has a "Done when" list.
 
 **Proposed: rarity**
 
-| Rarity | Rescue chance | What is different |
-|---|---|---|
-| Common | 75% | Standard coats |
-| Uncommon | 20% | Patterned coats |
-| Rare | 5% | Special coats or a small visual effect |
+| Rarity | Rescue chance | Hearts to befriend | Coats |
+|---|---|---|---|
+| Common | 70% | 5 | Orange, Gray, Cream, Black, White, Brown |
+| Uncommon | 20% | 5 | Tabby, Tuxedo, Calico, Siamese (patterned) |
+| Rare | 8% | 7 | Lilac, Blue Smoke, Cinnamon |
+| Legendary | 2% | 10 | Starlight, Rose Gold (with a sparkle) |
+
+The four tiers, their chances, and the hearts were approved by the owner on 2026-12-23. Coins paid on adoption (200, 400, 800, 1,600) belong to 4c.
 
 Rarity is about looks. It should not make a cat earn much more than others.
 
@@ -279,18 +295,27 @@ A disliked item is never lost. It goes back to the player's closet.
 - Players rescue strays.
 - Rare cats come only from rescuing. They are never sold for Robux.
 
-**Proposed**
-- A stray appears outside your cafe about every 10 minutes while you play.
-- Offer food three times, with a short wait between each, to earn its trust.
-- Strays wait patiently. A stray never leaves because the player was slow.
-- The player names the cat from a list of suggested names. Free typing is a stretch goal because it needs text filtering.
-- Start with room for 8 cats. More room can be bought with coins.
-- The server rolls rarity and traits. The client only shows the result.
+**Decided by the owner on 2026-12-23** (design: `docs/superpowers/specs/2026-12-23-rescues-design.md`)
+- Strays are found in rescue areas: a parking lot, a dumpster, and a mini forest. More areas come later.
+- A stray appears about every 10 minutes of play, announced by a meow and a banner in the corner.
+- A Sneak button appears in rescue areas. Walking slowly earns trust; running at a stray scares it.
+- A heart meter shows how much the stray likes the player. Treats bought with coins make strays less skittish.
+- Mini games raise the meter (4b, not built yet). The player chooses from all four; good earns 2 hearts, okay earns 1, and the stray's favourite game earns half a heart more. Difficulty is very easy.
+- A stray's favourite game is learned from a hint about how it behaves.
+- Each player sees only their own stray.
+- Rarity, gender, and traits are rolled by the server when the stray appears. Rare and Legendary strays need more hearts (7 and 10).
+- Before it is named the stray is called "they"; after, he or she. Genders are "boy" and "girl".
+- The player names the cat from a long list with a search box. Free typing is a stretch goal because it needs text filtering.
+- Room for 8 cats.
+- Strays wait patiently. A stray never leaves because the player was slow, and a full cafe keeps it waiting.
+
+**Proposed numbers** (in `RescueConfig`): first stray after 2 minutes; within 12 studs counts as close; sneak speed 6; moving faster than 9 towards the stray spooks it; teleport-sized jumps (over 30 studs/s) are ignored; half a heart per 10 calm seconds; a spook costs 1 heart and gives 5 safe seconds; a treat costs 25, adds 1 heart, calms for 60 seconds, and has a 15-second cooldown; at most 99 treats.
 
 **Done when**
-- [ ] A stray appears, can be befriended, and joins the cafe.
-- [ ] The new cat has a valid personality, likes, and rarity.
-- [ ] A full cafe shows a clear message and does not lose the stray.
+- [x] A stray appears, can be befriended, and joins the cafe. *(4a, without mini games)*
+- [x] The new cat has a valid personality, likes, rarity, and gender.
+- [x] A full cafe shows a clear message and does not lose the stray.
+- [ ] Mini games raise the meter. *(4b)*
 
 ### 4.7 Adoptions and album
 
@@ -451,10 +476,17 @@ Fields that exist now:
 	ownedFurniture = {}, -- [itemId] = true; added in step 3b
 	album = {},
 	furniture = {}, -- [spotId] = itemId, e.g. { Spot1 = "Bed" }; spot ids are strings so gaps still save
+	catSlots = 8, -- added in step 4a
+	treats = 0, -- added in step 4a
+	nextStrayAt = 120, -- seconds of play until the next stray; added in step 4a
+	stray = nil, -- the waiting stray, or nil; added in step 4a:
+	-- { area = "Forest", spot = 3, rarity = "Rare", gender = "Girl", coat = "Lilac",
+	--   personality = "Shy", likesOutfit = "Bow", dislikesOutfit = "Hat",
+	--   likesFurniture = "Bed", hearts = 2.5 }
 	cats = {
 		{
 			id = 1, name = "Mochi", coat = "Cream", personality = "Shy",
-			rarity = "Common", locked = false, outfit = {},
+			rarity = "Common", gender = "Girl", locked = false, outfit = {}, -- gender added in 4a
 			discovered = {}, -- [itemName] = true once the player has tried it
 			likesOutfit = "Bow", dislikesOutfit = "Hat", likesFurniture = "Bed",
 		},
@@ -473,7 +505,6 @@ Proposed additions, added when their feature is built:
 {
 	ownedOutfits = {},  -- [itemId] = true
 	cafeOutfit = nil,   -- the player's own cafe outfit
-	catSlots = 8,
 	applications = {},  -- waiting applications
 	letters = {},       -- letters from adopted cats
 	story = {},         -- [regularId] = last scene seen
@@ -494,11 +525,13 @@ Proposed additions, added when their feature is built:
 |---|---|---|
 | SetOutfit | cat ID, slot, item ID or nil | Owns cat, owns item, item fits slot |
 | SetDressMode | mode name | Mode is valid |
-| BuyItem | category, item ID | Built in 3a. Category is "Menu" or (since 3b) "Furniture", item exists, not owned, enough coins, at most 5 requests per 2 seconds. Answered by `ShopResult`. |
+| BuyItem | category, item ID | Built in 3a. Category is "Menu", (since 3b) "Furniture", or (since 4a) "Treat" with item "Treat", item exists, not owned, enough coins, at most 5 requests per 2 seconds. Answered by `ShopResult`. |
 | PlaceFurniture | spot ID, item ID or nil | Built in 3b. Spot is `Spot1`–`Spot3`, item exists and is owned; nil empties the spot; a placed piece moves. Shares BuyItem's rate limit. Answered by `ShopResult`. |
 | SetCatLocked | cat ID, true or false | Owns cat |
 | AnswerApplication | application ID, accept or deny | Application exists, cat is present and unlocked |
-| FeedStray | nothing | Stray exists, player is near, wait time passed |
+| StrayAction | "treat", or "name" and a name | Built in 4a, replacing the planned FeedStray. "treat": a stray exists, not full, the player holds a treat and is within 12 studs, 15 s since the last. "name": the stray's meter is full, the cafe has room, and the name is on the list. Unknown actions are ignored. Shares BuyItem's rate limit. Answered with a "result" on StrayUpdate. |
+| GetStray | nothing (RemoteFunction) | Built in 4a. Returns the player's own stray, or nil. |
+| StrayUpdate | (server to one client) | Built in 4a. "appear", "hearts", "move", "hint", "calm", "ready", "gone", and "result". Sent only to the stray's owner. |
 | SubmitEntry | cat ID, pose, background | Not entered today, owns cat, values are valid |
 | CastVote | matchup ID, choice | Server issued the matchup, under limit, not own entry |
 
@@ -620,7 +653,7 @@ Ask the owner before building the part that depends on each one.
 2. What is the color theme and overall look?
 3. Is Mina the right first story regular, and is her script approved?
 4. Should a cat's likes start hidden or be shown right away?
-5. Can the player adopt out their last cat?
+5. ~~Can the player adopt out their last cat?~~ Yes (owner, 2026-12-23).
 6. Should the dress mode apply to the whole cafe or to each cat?
 7. Should the vote show two entries at a time, or a scrolling gallery with hearts?
 8. Do visitors get any reward for visiting?

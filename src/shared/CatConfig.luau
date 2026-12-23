@@ -7,7 +7,10 @@ local CatConfig = {}
 -- Set the server size to this number in Creator Hub, so everyone gets a cafe.
 CatConfig.MAX_CAFES = 6
 CatConfig.CAFE_SIZE = 40
-CatConfig.CAFE_SPACING = 80
+-- The cafes stand in a ring around the rescue park, each with its open front
+-- facing the middle, so every player is a short walk from the strays.
+CatConfig.MAP_CENTER = Vector3.new(0, 0, 0)
+CatConfig.CAFE_RING_RADIUS = 92
 
 -- Dev tool, Studio only: set to a number of seconds to pretend the player was
 -- away that long, to test offline earnings. Ignored in live servers. Keep nil.
@@ -18,9 +21,14 @@ CatConfig.STUDIO_FAKE_AWAY_SECONDS = nil :: number?
 -- before release (see Known issues in docs/PROJECT.md).
 CatConfig.STUDIO_START_COINS = 10000 :: number?
 
--- The centre of a cafe slot, at floor level. Server and client both use it.
+-- The centre of a cafe slot, at floor level, turned so the cafe's open front
+-- (its +Z side) faces the middle of the map. Server and client both use it.
 function CatConfig.cafeOrigin(slot: number): CFrame
-	return CFrame.new((slot - 1) * CatConfig.CAFE_SPACING, 0, 0)
+	local angle = (slot - 1) * 2 * math.pi / CatConfig.MAX_CAFES
+	local position = CatConfig.MAP_CENTER
+		+ Vector3.new(math.sin(angle), 0, math.cos(angle)) * CatConfig.CAFE_RING_RADIUS
+	-- lookAt points -Z away from the middle, so +Z points at it.
+	return CFrame.lookAt(position, position + (position - CatConfig.MAP_CENTER))
 end
 
 -- Fixed spots inside a cafe, as offsets from cafeOrigin with y = 0 at the
@@ -38,10 +46,57 @@ CatConfig.Layout = {
 
 -- Saved data stores the coat name. The color lives here.
 CatConfig.Coats = {
+	-- Common (the starters' coats, and plain rescues)
 	Orange = Color3.fromRGB(232, 149, 72),
 	Gray = Color3.fromRGB(140, 146, 158),
 	Cream = Color3.fromRGB(244, 226, 196),
+	Black = Color3.fromRGB(52, 50, 56),
+	White = Color3.fromRGB(245, 244, 240),
+	Brown = Color3.fromRGB(128, 88, 62),
+	-- Uncommon: patterned
+	Tabby = Color3.fromRGB(196, 150, 96),
+	Tuxedo = Color3.fromRGB(44, 42, 48),
+	Calico = Color3.fromRGB(246, 240, 230),
+	Siamese = Color3.fromRGB(238, 224, 200),
+	-- Rare: special colours
+	Lilac = Color3.fromRGB(200, 180, 222),
+	BlueSmoke = Color3.fromRGB(124, 140, 170),
+	Cinnamon = Color3.fromRGB(176, 104, 66),
+	-- Legendary: special colours plus a sparkle
+	Starlight = Color3.fromRGB(70, 74, 130),
+	RoseGold = Color3.fromRGB(236, 178, 160),
 } :: { [string]: Color3 }
+
+-- Coat names to show players, where the id is not already a good name.
+CatConfig.CoatLabels = {
+	BlueSmoke = "Blue Smoke",
+	RoseGold = "Rose Gold",
+} :: { [string]: string }
+
+function CatConfig.coatLabel(coat: string): string
+	return CatConfig.CoatLabels[coat] or coat
+end
+
+-- A second colour drawn on top of the coat. style: Stripes (bands across the
+-- back), Chest (a bib on the chest and muzzle), Points (darker ears, tail and
+-- face), Patches (two patches on the back).
+CatConfig.CoatPatterns = {
+	Tabby = { accent = Color3.fromRGB(120, 82, 46), style = "Stripes" },
+	Tuxedo = { accent = Color3.fromRGB(245, 244, 240), style = "Chest" },
+	Calico = { accent = Color3.fromRGB(222, 132, 60), style = "Patches" },
+	Siamese = { accent = Color3.fromRGB(92, 70, 58), style = "Points" },
+	Lilac = { accent = Color3.fromRGB(246, 236, 250), style = "Chest" },
+	BlueSmoke = { accent = Color3.fromRGB(84, 96, 124), style = "Points" },
+	Cinnamon = { accent = Color3.fromRGB(226, 160, 110), style = "Stripes" },
+	Starlight = { accent = Color3.fromRGB(250, 226, 140), style = "Patches" },
+	RoseGold = { accent = Color3.fromRGB(214, 150, 120), style = "Points" },
+} :: { [string]: { accent: Color3, style: string } }
+
+-- Coats with a small sparkle effect (Legendary).
+CatConfig.Sparkle = {
+	Starlight = true,
+	RoseGold = true,
+} :: { [string]: boolean }
 
 -- How each personality moves. Tune these numbers by watching a playtest.
 -- speed is studs per second, restMin and restMax are the pause between walks.
@@ -165,6 +220,10 @@ function CatConfig.newSave()
 		dressMode = "CatsChoice", -- or "FreeStyle"
 		nextCatId = 4,
 		lastSeen = os.time(), -- used for offline earnings in step 3
+		catSlots = 8, -- room for cats; buying more comes later
+		treats = 0, -- treats held, for befriending strays (step 4a)
+		nextStrayAt = 120, -- seconds of play until the first stray (RescueConfig.FIRST_STRAY)
+		-- stray = nil until one appears; see RescueRules.rollStray
 		album = {},
 		furniture = {}, -- [spot id] = furniture item id, e.g. { Spot1 = "Bed" }
 		ownedMenu = { DripCoffee = true }, -- [menu item id] = true; see MenuConfig
@@ -172,24 +231,41 @@ function CatConfig.newSave()
 		cats = {
 			{
 				id = 1, name = "Mochi", coat = "Cream", personality = "Shy",
-				rarity = "Common", locked = false, outfit = {},
+				rarity = "Common", gender = "Girl", locked = false, outfit = {},
 				discovered = {}, -- [itemName] = true once the player has tried it
 				likesOutfit = "Bow", dislikesOutfit = "Hat", likesFurniture = "Bed",
 			},
 			{
 				id = 2, name = "Pumpkin", coat = "Orange", personality = "Chaotic",
-				rarity = "Common", locked = false, outfit = {},
+				rarity = "Common", gender = "Boy", locked = false, outfit = {},
 				discovered = {}, -- [itemName] = true once the player has tried it
 				likesOutfit = "Cape", dislikesOutfit = "Glasses", likesFurniture = "CatTree",
 			},
 			{
 				id = 3, name = "Biscuit", coat = "Gray", personality = "Clingy",
-				rarity = "Common", locked = false, outfit = {},
+				rarity = "Common", gender = "Boy", locked = false, outfit = {},
 				discovered = {}, -- [itemName] = true once the player has tried it
 				likesOutfit = "Hat", dislikesOutfit = "Cape", likesFurniture = "Sofa",
 			},
 		},
 	}
+end
+
+-- Genders of the three starter cats, for saves made before cats had one.
+CatConfig.STARTER_GENDERS = { [1] = "Girl", [2] = "Boy", [3] = "Boy" } :: { [number]: string }
+
+-- Brings one saved cat up to date. PlayerData's top-level fill does not reach
+-- inside cats, so each new cat field gets its default here.
+function CatConfig.upgradeCat(cat)
+	if cat.outfit == nil then
+		cat.outfit = {}
+	end
+	if cat.discovered == nil then
+		cat.discovered = {}
+	end
+	if cat.gender == nil then
+		cat.gender = CatConfig.STARTER_GENDERS[cat.id] -- other cats got theirs when rescued
+	end
 end
 
 return CatConfig
