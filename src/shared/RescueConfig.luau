@@ -84,12 +84,14 @@ RescueConfig.MiniGames = {
 	},
 	Toss = {
 		title = "Treat toss",
-		blurb = "Stop the slider in the green to toss a pretend treat.",
-		minSeconds = 0.5,
-		period = 2.4, -- one sweep there and back
+		blurb = "Stop the heart in the green to toss a pretend treat. Three tosses.",
+		minSeconds = 1.5, -- three tosses, each flying and eaten for tossSeconds
+		rounds = 3,
+		period = 1.8, -- seconds for the heart to slide there and back
 		green = 0.15, -- half-widths around the middle of the bar
 		yellow = 0.3,
-		length = 6,
+		tossSeconds = 1.2, -- a treat's flight plus the eating, before the next toss
+		-- untimed: each toss waits for the tap
 	},
 	Scratch = {
 		title = "Chin scratches",

@@ -104,7 +104,7 @@ end
 ---------------------------------------------------------------------------
 
 -- Games with a close-up so far; the others show as "Coming soon".
-MiniGames.Built = { Blink = true, Feather = true }
+MiniGames.Built = { Blink = true, Feather = true, Toss = true }
 
 -- Shows the four games and yields until one is picked (its id) or the
 -- picker is closed (nil). It never says which game the stray likes best.
@@ -192,6 +192,11 @@ local FEATHER_VIEW = {
 	eye = CFrame.new(1.6, 3.6, -11), -- further back, to see the circle on the ground too
 	look = CFrame.new(0, 0.2, -2.8),
 	area = { xs = { -3.6, -1.8, 0, 1.8, 3.6 }, ys = { 0.1, 1, 2.2 }, zs = { -5.3, -3.8, -2, 0 } },
+}
+local TOSS_VIEW = {
+	eye = CFrame.new(1.4, 3.4, -10.5), -- wide enough to see a treat land to either side
+	look = CFrame.new(0, 0.3, -2.4),
+	area = { xs = { -4, -2, 0, 2, 4 }, ys = { 0.1, 1, 2.2 }, zs = { -4, -2.3, 0 } },
 }
 
 local BIG_MODEL = 25 -- studs across; anything larger (a whole rescue area) is hidden part by part
@@ -778,9 +783,209 @@ local function playFeather(parent, context)
 	return entry.done.Event:Wait()
 end
 
+---------------------------------------------------------------------------
+-- Treat toss: a heart slides along a bar in the strip. Tap to stop it and
+-- toss a pretend treat. Green lands at the cat's paws, yellow a little to
+-- the side; both get eaten. Three tosses, untimed.
+---------------------------------------------------------------------------
+
+local BAR_GREY = Color3.fromRGB(236, 226, 222)
+local BAR_YELLOW = Color3.fromRGB(255, 222, 140)
+local BAR_GREEN = Color3.fromRGB(150, 214, 140)
+local TREAT_BROWN = Color3.fromRGB(176, 118, 70)
+local FLIGHT_SECONDS = 0.6
+
+local function playToss(parent, context)
+	local config = RescueConfig.MiniGames.Toss
+	local model = context.model
+	local body = model.PrimaryPart
+	local rest = body.CFrame
+	local entry = open(Instance.new("Frame"))
+	local line, tossButton = strip(parent, entry.frame, config.title, "", "Toss!")
+	closeButton(entry.frame, entry, 36)
+	table.insert(entry.cleanups, closeUp(model, TOSS_VIEW))
+
+	-- The bar sits under the title; the line moves below it.
+	local bar = Instance.new("Frame")
+	bar.Name = "Bar"
+	bar.Position = UDim2.fromOffset(0, 30)
+	bar.Size = UDim2.new(1, -250, 0, 16)
+	bar.BackgroundColor3 = BAR_GREY
+	bar.ZIndex = 5
+	bar.Parent = entry.frame
+	round(bar, 8)
+	local function zone(name, halfWidth, color)
+		local z = Instance.new("Frame")
+		z.Name = name
+		z.AnchorPoint = Vector2.new(0.5, 0)
+		z.Position = UDim2.fromScale(0.5, 0)
+		z.Size = UDim2.fromScale(halfWidth * 2, 1)
+		z.BackgroundColor3 = color
+		z.BorderSizePixel = 0
+		z.ZIndex = 5
+		z.Parent = bar
+		round(z, 8)
+		return z
+	end
+	zone("Yellow", config.yellow, BAR_YELLOW)
+	zone("Green", config.green, BAR_GREEN)
+	local marker = label(bar, "♥", 26, DEEP_PINK)
+	marker.Name = "Marker"
+	marker.AnchorPoint = Vector2.new(0.5, 0.5)
+	marker.Size = UDim2.fromOffset(26, 26)
+	marker.Position = UDim2.fromScale(0, 0.5)
+	marker.TextStrokeTransparency = 0.3
+	marker.TextStrokeColor3 = Color3.new(1, 1, 1)
+	marker.ZIndex = 6
+	line.Position = UDim2.fromOffset(0, 52)
+	line.Size = UDim2.new(1, -250, 0, 18)
+	line.TextSize = 13
+
+	local treat = Instance.new("Part")
+	treat.Name = "PretendTreat"
+	treat.Size = Vector3.new(0.5, 0.3, 0.35)
+	treat.Color = TREAT_BROWN
+	treat.Material = Enum.Material.SmoothPlastic
+	treat.Anchored, treat.CanCollide, treat.CanQuery, treat.CanTouch = true, false, false, false
+	treat.Transparency = 1
+	treat.Parent = workspace
+	table.insert(entry.cleanups, function()
+		treat:Destroy()
+		if body.Parent then
+			body.CFrame = rest
+		end
+	end)
+
+	local roundNumber = 1
+	local caught = 0
+	local slide = 0 -- seconds the heart has slid, paused while a treat flies
+	local position = 0
+	local toss = nil -- { at, from, to, grade, side } while a treat is in the air or being eaten
+	local over = false
+
+	local function roundText()
+		return "Toss " .. roundNumber .. " of " .. config.rounds .. ". "
+	end
+	line.Text = roundText() .. "Tap Toss! while the heart is in the green."
+
+	local function press()
+		if over or toss then
+			return
+		end
+		local grade = MiniGameRules.gradeToss(position)
+		-- The stray faces the camera, so its own +X is the screen's left:
+		-- a heart stopped on the left of the bar lands the treat on the left.
+		local side = if position < 0.5 then 1 else -1
+		local floorY = -body.Size.Y / 2 + 0.15
+		local landing = if grade == "good"
+			then CFrame.new(0, floorY, -2.3)
+			elseif grade == "okay" then CFrame.new(1.7 * side, floorY, -2.2)
+			else CFrame.new(3.8 * side, floorY, -3.6)
+		local camera = workspace.CurrentCamera.CFrame
+		toss = {
+			at = os.clock(),
+			from = (camera * CFrame.new(0, -1.5, -2)).Position,
+			to = (rest * landing).Position,
+			grade = grade,
+			side = side,
+		}
+		treat.Transparency = 0
+		tossButton.BackgroundColor3 = SOFT
+		tossButton.TextColor3 = MUTED
+	end
+
+	local function tossDone()
+		local grade = toss.grade
+		toss = nil
+		treat.Transparency = 1
+		tossButton.BackgroundColor3 = PINK
+		tossButton.TextColor3 = Color3.new(1, 1, 1)
+		local text = if grade == "good" then "Perfect!" elseif grade == "okay" then "Nice!" else "A little wide."
+		if grade ~= "miss" then
+			caught += 1
+		end
+		if roundNumber >= config.rounds then
+			over = true
+			line.Text = text
+			finish(entry, model, MiniGameRules.gradeHits(caught, config.rounds))
+			return
+		end
+		if grade ~= "miss" then
+			floatText(model, "♥", PINK, 30)
+		end
+		roundNumber += 1
+		line.Text = text .. " " .. roundText() .. "Tap Toss! in the green."
+	end
+
+	tossButton.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			press()
+		end
+	end)
+
+	local last = os.clock()
+	local ticker = RunService.Heartbeat:Connect(function()
+		local now = os.clock()
+		local dt = now - last
+		last = now
+		if over then
+			return
+		end
+		if not toss then
+			-- The heart slides end to end and back, evenly.
+			slide += dt
+			local phase = (slide % config.period) / config.period
+			position = if phase < 0.5 then phase * 2 else 2 - phase * 2
+			marker.Position = UDim2.fromScale(position, 0.5)
+			return
+		end
+
+		local t = now - toss.at
+		local pose = CFrame.new()
+		if t < FLIGHT_SECONDS then
+			-- The treat arcs from the bottom of the screen to where it lands.
+			local k = t / FLIGHT_SECONDS
+			local spot = toss.from:Lerp(toss.to, k) + Vector3.new(0, 3 * math.sin(math.pi * k), 0)
+			treat.CFrame = CFrame.new(spot) * CFrame.Angles(k * 6, k * 4, 0)
+		else
+			treat.CFrame = CFrame.new(toss.to)
+			local e = (t - FLIGHT_SECONDS) / (config.tossSeconds - FLIGHT_SECONDS) -- 0 to 1 while eating
+			local s = math.sin(math.pi * math.clamp(e, 0, 1))
+			if toss.grade == "good" then
+				-- A hop to the treat, then a munch.
+				pose = CFrame.new(0, 0.3 * s, -0.7 * s) * CFrame.Angles(-0.25 * math.abs(math.sin(e * 9)), 0, 0)
+			elseif toss.grade == "okay" then
+				-- A lazy shuffle to the side to reach it.
+				pose = CFrame.new(0.7 * toss.side * s, 0, -0.5 * s) * CFrame.Angles(-0.2 * math.abs(math.sin(e * 9)), -0.5 * toss.side * s, 0)
+			else
+				-- Too far: a look over, then back.
+				pose = CFrame.Angles(0, -0.6 * toss.side * s, 0)
+			end
+			if toss.grade ~= "miss" and e > 0.5 then
+				treat.Transparency = 1 -- eaten
+			end
+		end
+		if body.Parent then
+			body.CFrame = rest * pose
+		end
+		if t >= config.tossSeconds then
+			if body.Parent then
+				body.CFrame = rest
+			end
+			tossDone()
+		end
+	end)
+	table.insert(entry.cleanups, function()
+		ticker:Disconnect()
+	end)
+
+	return entry.done.Event:Wait()
+end
+
 local GAMES = {
 	Blink = playBlink,
 	Feather = playFeather,
+	Toss = playToss,
 }
 
 -- Plays one game in a close-up of the stray and yields until it ends:

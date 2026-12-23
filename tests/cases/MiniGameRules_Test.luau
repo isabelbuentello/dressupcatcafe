@@ -32,6 +32,16 @@ return function(t)
 		expect.truthy(feather.circleRadius < feather.sweep)
 	end)
 
+	t.test("toss: three tosses, zones fit the bar, and an honest fast game is never refused", function()
+		local RescueConfig = require(game:GetService("ReplicatedStorage").RescueConfig)
+		local toss = RescueConfig.MiniGames.Toss
+		expect.equal(toss.rounds, 3)
+		-- Each toss flies and is eaten for tossSeconds before the next one.
+		expect.truthy(toss.minSeconds <= (toss.rounds - 1) * toss.tossSeconds)
+		expect.truthy(toss.green < toss.yellow and toss.yellow < 0.5)
+		expect.equal(toss.length, nil) -- untimed: each toss waits for the tap
+	end)
+
 	t.test("hits: all good, some okay, none miss", function()
 		expect.equal(Rules.gradeHits(3, 3), "good")
 		expect.equal(Rules.gradeHits(2, 3), "okay")
