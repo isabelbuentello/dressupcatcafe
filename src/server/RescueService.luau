@@ -311,10 +311,11 @@ local function makeDebugHook()
 		elseif command == "fillCafe" then
 			-- Session only: Studio plays with temporary data, so nothing is saved.
 			while #data.cats < data.catSlots do
+				local likes, dislikes, furniture = RescueRules.rollLikes(math.random(), math.random(), math.random())
 				local cat = {
 					id = data.nextCatId, name = "Test" .. data.nextCatId, coat = "Gray", personality = "Lazy",
-					rarity = "Common", gender = "Girl", likesOutfit = "Bow", dislikesOutfit = "Hat",
-					likesFurniture = "Bed", locked = false, outfit = {}, discovered = {},
+					rarity = "Common", gender = "Girl", likesOutfit = likes, dislikesOutfit = dislikes,
+					likesFurniture = furniture, locked = false, outfit = {}, discovered = {},
 				}
 				data.nextCatId += 1
 				table.insert(data.cats, cat)

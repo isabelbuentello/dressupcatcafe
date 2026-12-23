@@ -232,6 +232,55 @@ return function(t)
 		expect.falsy(CatNames.isValid(nil))
 	end)
 
+	t.test("likes: any outfit can be liked, and the dislike is never the like", function()
+		local seen = {}
+		for i = 0, 19 do
+			for j = 0, 9 do
+				local like, dislike, furniture = Rules.rollLikes(i / 20, j / 10, 0.5)
+				seen[like] = true
+				expect.truthy(like ~= dislike)
+				expect.truthy(CatConfig.Items[like] ~= nil)
+				expect.truthy(CatConfig.Items[dislike] ~= nil)
+				expect.truthy(FurnitureConfig.Items[furniture] ~= nil)
+			end
+		end
+		for _, name in CatConfig.itemOrder() do
+			expect.truthy(seen[name])
+		end
+	end)
+
+	t.test("likes: a stray's likes never depend on its coat", function()
+		local base = { rarity = 0.1, gender = 0.2, personality = 0.3, likesOutfit = 0.6, dislikesOutfit = 0.4, likesFurniture = 0.7, area = 0.1, spot = 0.1 }
+		local first
+		for _, coatRoll in { 0, 0.3, 0.6, 0.95 } do
+			base.coat = coatRoll
+			local s = Rules.rollStray(base)
+			local likes = s.likesOutfit .. "/" .. s.dislikesOutfit .. "/" .. s.likesFurniture
+			first = first or likes
+			expect.equal(likes, first)
+		end
+	end)
+
+	t.test("likes: a new player's starter cats get rolled likes", function()
+		local data = CatConfig.newSave()
+		local rolls = { 0.99, 0.0, 0.5, 0.0, 0.99, 0.99, 0.5, 0.5, 0.0 }
+		local n = 0
+		Rules.randomizeStarterLikes(data, function()
+			n += 1
+			return rolls[n]
+		end)
+		expect.equal(n, 9)
+		for i, cat in data.cats do
+			local like, dislike, furniture = Rules.rollLikes(rolls[i * 3 - 2], rolls[i * 3 - 1], rolls[i * 3])
+			expect.equal(cat.likesOutfit, like)
+			expect.equal(cat.dislikesOutfit, dislike)
+			expect.equal(cat.likesFurniture, furniture)
+		end
+		-- Names, coats and everything else stay as they were.
+		expect.equal(data.cats[3].name, "Biscuit")
+		expect.equal(data.cats[3].coat, "Gray")
+	end)
+
 	t.test("starter genders reach old saves only", function()
 		local mochi = { id = 1 }
 		CatConfig.upgradeCat(mochi)

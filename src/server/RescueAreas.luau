@@ -29,6 +29,15 @@ local function part(name, size, cframe, color, parent, shape)
 	return p
 end
 
+-- One prop made of several parts (a car and its wheels) goes in its own
+-- model, so a mini game's close-up can hide the whole prop at once.
+local function group(name, folder)
+	local model = Instance.new("Model")
+	model.Name = name
+	model.Parent = folder
+	return model
+end
+
 -- Everything below is placed from the area centre, at floor level (y = 1).
 local function at(center, x, y, z)
 	return CFrame.new(center + Vector3.new(x, RescueConfig.FLOOR_TOP + y, z))
@@ -37,6 +46,7 @@ end
 local function car(folder, center, x, z, alongX, color)
 	local turn = if alongX then CFrame.Angles(0, math.rad(90), 0) else CFrame.identity
 	local base = at(center, x, 0, z) * turn
+	folder = group("Car", folder)
 	part("CarBody", Vector3.new(4, 1.6, 8), base * CFrame.new(0, 1.1, 0), color, folder)
 	part("CarTop", Vector3.new(3.6, 1.2, 4), base * CFrame.new(0, 2.5, 0.4), Color3.fromRGB(190, 220, 235), folder)
 	for _, wheel in { { -2, -2.6 }, { 2, -2.6 }, { -2, 2.6 }, { 2, 2.6 } } do
@@ -45,6 +55,7 @@ local function car(folder, center, x, z, alongX, color)
 end
 
 local function tree(folder, center, x, z)
+	folder = group("Tree", folder)
 	part("Trunk", Vector3.new(1.2, 6, 1.2), at(center, x, 3, z), Color3.fromRGB(120, 84, 56), folder)
 	local leaves = part("Leaves", Vector3.new(6, 6, 6), at(center, x, 7, z), Color3.fromRGB(96, 160, 96), folder, Enum.PartType.Ball)
 	leaves.Material = Enum.Material.Grass
@@ -59,8 +70,9 @@ local BUILDERS = {
 		end
 		car(folder, center, -2, -6, false, Color3.fromRGB(214, 120, 120))
 		car(folder, center, 3, 9, true, Color3.fromRGB(120, 160, 214))
-		part("LampPost", Vector3.new(0.5, 9, 0.5), at(center, -15, 4.5, -15), Color3.fromRGB(70, 70, 76), folder)
-		part("Lamp", Vector3.new(1.6, 0.6, 1.6), at(center, -15, 9.2, -15), Color3.fromRGB(255, 240, 190), folder)
+		local lamp = group("StreetLamp", folder)
+		part("LampPost", Vector3.new(0.5, 9, 0.5), at(center, -15, 4.5, -15), Color3.fromRGB(70, 70, 76), lamp)
+		part("Lamp", Vector3.new(1.6, 0.6, 1.6), at(center, -15, 9.2, -15), Color3.fromRGB(255, 240, 190), lamp)
 	end,
 
 	Dumpster = function(folder, center, floor)
@@ -68,11 +80,13 @@ local BUILDERS = {
 		floor.Material = Enum.Material.Concrete
 		local brick = part("BrickWall", Vector3.new(34, 8, 1), at(center, 0, 4, -16.5), Color3.fromRGB(170, 90, 72), folder)
 		brick.Material = Enum.Material.Brick
-		part("Dumpster", Vector3.new(6, 4, 3.5), at(center, 0, 2, -10), Color3.fromRGB(70, 130, 90), folder)
-		part("DumpsterLid", Vector3.new(6.2, 0.3, 3.7), at(center, 0, 4.15, -10), Color3.fromRGB(50, 100, 70), folder)
-		part("Crate", Vector3.new(2, 2, 2), at(center, -14, 1, 0), Color3.fromRGB(196, 156, 100), folder)
-		part("Crate", Vector3.new(2, 2, 2), at(center, -13.5, 3, 0.2), Color3.fromRGB(186, 146, 92), folder)
-		part("Crate", Vector3.new(2, 2, 2), at(center, -13, 1, 2.5), Color3.fromRGB(196, 156, 100), folder)
+		local dumpster = group("Dumpster", folder)
+		part("Dumpster", Vector3.new(6, 4, 3.5), at(center, 0, 2, -10), Color3.fromRGB(70, 130, 90), dumpster)
+		part("DumpsterLid", Vector3.new(6.2, 0.3, 3.7), at(center, 0, 4.15, -10), Color3.fromRGB(50, 100, 70), dumpster)
+		local crates = group("Crates", folder)
+		part("Crate", Vector3.new(2, 2, 2), at(center, -14, 1, 0), Color3.fromRGB(196, 156, 100), crates)
+		part("Crate", Vector3.new(2, 2, 2), at(center, -13.5, 3, 0.2), Color3.fromRGB(186, 146, 92), crates)
+		part("Crate", Vector3.new(2, 2, 2), at(center, -13, 1, 2.5), Color3.fromRGB(196, 156, 100), crates)
 		local bin = part("Bin", Vector3.new(2.4, 1.8, 1.8), at(center, 14, 1.2, 2) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(110, 116, 128), folder, Enum.PartType.Cylinder)
 		bin.Material = Enum.Material.Metal
 	end,
@@ -99,6 +113,7 @@ local function sign(folder, center, size, text)
 	-- Step out along that direction until just past the square's edge.
 	local reach = math.min(size.X / 2 / math.max(math.abs(away.X), 1e-3), size.Z / 2 / math.max(math.abs(away.Z), 1e-3))
 	local spot = center + away * (reach + 1.5)
+	folder = group("Sign", folder)
 	local post = CFrame.lookAt(Vector3.new(spot.X, RescueConfig.FLOOR_TOP, spot.Z), Vector3.new(spot.X, RescueConfig.FLOOR_TOP, spot.Z) + away)
 	part("SignPost", Vector3.new(0.4, 4, 0.4), post * CFrame.new(0, 2, 0), Color3.fromRGB(120, 84, 56), folder)
 	local board = part("SignBoard", Vector3.new(9, 2, 0.3), post * CFrame.new(0, 4.6, 0), Color3.fromRGB(250, 238, 220), folder)

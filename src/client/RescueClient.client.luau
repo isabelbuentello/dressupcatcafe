@@ -31,6 +31,10 @@ local PINK = Color3.fromRGB(242, 140, 176)
 local INK = Color3.fromRGB(78, 62, 66)
 local MUTED = Color3.fromRGB(150, 132, 136)
 local SOFT = Color3.fromRGB(238, 226, 220)
+-- Play and Give treat show up only near a stray, so they get a lighter pink
+-- than the other buttons, with berry text that still reads well on it.
+local LIGHT_PINK = Color3.fromRGB(255, 188, 214)
+local BERRY = Color3.fromRGB(150, 46, 94)
 
 local stray = nil -- what the server last said about our stray, or nil
 local strayModel = nil
@@ -964,8 +968,8 @@ end)
 local function paintTreatButton()
 	local held = player:GetAttribute("Treats") or 0
 	treatButton.Text = if held > 0 then "Give treat (" .. held .. ")" else "No treats"
-	treatButton.BackgroundColor3 = if held > 0 then PINK else SOFT
-	treatButton.TextColor3 = if held > 0 then Color3.new(1, 1, 1) else MUTED
+	treatButton.BackgroundColor3 = if held > 0 then LIGHT_PINK else SOFT
+	treatButton.TextColor3 = if held > 0 then BERRY else MUTED
 end
 player:GetAttributeChangedSignal("Treats"):Connect(paintTreatButton)
 paintTreatButton()
@@ -1002,8 +1006,8 @@ RunService.Heartbeat:Connect(function(dt)
 	actions.Visible = not playing -- the game's strip sits where the column is
 	local wait = math.ceil(nextGameAt - os.clock())
 	playButton.Text = if wait > 0 then "Play (" .. wait .. ")" else "Play"
-	playButton.BackgroundColor3 = if wait > 0 then SOFT else PINK
-	playButton.TextColor3 = if wait > 0 then MUTED else Color3.new(1, 1, 1)
+	playButton.BackgroundColor3 = if wait > 0 then SOFT else LIGHT_PINK
+	playButton.TextColor3 = if wait > 0 then MUTED else BERRY
 	playButton.AutoButtonColor = wait <= 0
 	nameButton.Visible = near and stray ~= nil and stray.ready == true and not naming
 end)

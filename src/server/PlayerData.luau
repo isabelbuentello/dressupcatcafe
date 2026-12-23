@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local CatConfig = require(ReplicatedStorage:WaitForChild("CatConfig"))
+local RescueRules = require(script.Parent:WaitForChild("RescueRules"))
 
 local STORE_NAME = "CatCafe_v1"
 local AUTOSAVE_SECONDS = 120
@@ -71,15 +72,19 @@ function PlayerData.load(player)
 
 	local data
 	if ok then
-		data = result or CatConfig.newSave()
+		data = result
 	elseif RunService:IsStudio() then
 		warn("Playing with temporary data. Nothing will save: " .. tostring(result))
 		unsaved[player] = true
-		data = CatConfig.newSave()
 	else
 		-- Never continue with blank data here. It could overwrite a real save.
 		player:Kick("Your cafe could not load. Please rejoin in a minute.")
 		return nil
+	end
+	if data == nil then
+		-- A brand-new player: their starter cats get their own likes.
+		data = CatConfig.newSave()
+		RescueRules.randomizeStarterLikes(data, math.random)
 	end
 
 	-- Older saves pick up any fields added later.

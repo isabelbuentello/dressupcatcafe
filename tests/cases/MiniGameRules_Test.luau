@@ -22,6 +22,16 @@ return function(t)
 		expect.truthy(blink.minSeconds >= 4)
 	end)
 
+	t.test("feather: three catches, the feather leaves the circle, and an honest fast game is never refused", function()
+		local RescueConfig = require(game:GetService("ReplicatedStorage").RescueConfig)
+		local feather = RescueConfig.MiniGames.Feather
+		expect.equal(feather.hitsNeeded, 3)
+		-- After each catch the feather is away for awaySeconds before it can be caught again.
+		expect.truthy(feather.minSeconds <= (feather.hitsNeeded - 1) * feather.awaySeconds)
+		-- It drifts out past the circle on each side, so there is a right moment to pounce.
+		expect.truthy(feather.circleRadius < feather.sweep)
+	end)
+
 	t.test("hits: all good, some okay, none miss", function()
 		expect.equal(Rules.gradeHits(3, 3), "good")
 		expect.equal(Rules.gradeHits(2, 3), "okay")

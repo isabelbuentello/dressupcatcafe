@@ -104,7 +104,7 @@ end
 ---------------------------------------------------------------------------
 
 -- Games with a close-up so far; the others show as "Coming soon".
-MiniGames.Built = { Blink = true }
+MiniGames.Built = { Blink = true, Feather = true }
 
 -- Shows the four games and yields until one is picked (its id) or the
 -- picker is closed (nil). It never says which game the stray likes best.
@@ -181,14 +181,99 @@ end
 
 local CLOSE_UP_SECONDS = 0.6
 
--- Eases the camera to the stray's face. Returns the clean-up that eases it
--- back and hands the camera to the player again.
-local function closeUp(model)
+-- Where the camera sits and looks, in the stray's own space (it faces -Z).
+-- `area` is the box the player needs to see, sampled for anything in the way.
+local FACE_VIEW = {
+	eye = CFrame.new(0.9, 1.55, -5.6), -- a little to the side and above, like leaning in
+	look = CFrame.new(0, 0.85, -1.8),
+	area = { xs = { -0.9, 0, 0.9 }, ys = { 0.2, 0.9, 1.6 }, zs = { -2, 0 } },
+}
+local FEATHER_VIEW = {
+	eye = CFrame.new(1.6, 3.6, -11), -- further back, to see the circle on the ground too
+	look = CFrame.new(0, 0.2, -2.8),
+	area = { xs = { -3.6, -1.8, 0, 1.8, 3.6 }, ys = { 0.1, 1, 2.2 }, zs = { -5.3, -3.8, -2, 0 } },
+}
+
+local BIG_MODEL = 25 -- studs across; anything larger (a whole rescue area) is hidden part by part
+
+-- The world's AABB top of a part, for telling the ground apart from things on it.
+local function topOf(part)
+	local s = part.Size
+	local _, y, _, _, _, _, r10, r11, r12 = part.CFrame:GetComponents()
+	return y + 0.5 * (math.abs(r10) * s.X + math.abs(r11) * s.Y + math.abs(r12) * s.Z)
+end
+
+-- Everything between the camera and the play area, hidden on this screen only.
+-- Whole props go (a dumpster, a tree), unless they belong to something huge.
+local function hideBlockers(model, eye, view, hidden)
+	local body = model.PrimaryPart
+	local groundY = body.Position.Y - body.Size.Y / 2
+	local exclude = { model }
+	local character = Players.LocalPlayer.Character
+	if character then
+		table.insert(exclude, character)
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local done = {}
+	local function hide(part)
+		if done[part] then
+			return
+		end
+		done[part] = true
+		table.insert(exclude, part)
+		if topOf(part) <= groundY + 0.25 then
+			return -- the ground or a kerb under the play area
+		end
+		local owner = part:FindFirstAncestorWhichIsA("Model")
+		local targets = part:GetDescendants()
+		table.insert(targets, part)
+		if owner and owner ~= workspace and owner:GetExtentsSize().Magnitude <= BIG_MODEL then
+			targets = owner:GetDescendants()
+		end
+		for _, thing in targets do
+			if (thing:IsA("BasePart") or thing:IsA("Decal") or thing:IsA("Texture")) and thing.LocalTransparencyModifier < 1 then
+				thing.LocalTransparencyModifier = 1
+				table.insert(hidden, thing)
+			elseif thing:IsA("SurfaceGui") and thing.Enabled then
+				thing.Enabled = false -- a sign's words would float on without it
+				table.insert(hidden, thing)
+			end
+		end
+	end
+	-- Something the camera itself would sit inside.
+	for _, part in workspace:GetPartBoundsInRadius(eye, 1.5) do
+		if not part:IsDescendantOf(model) and not (character and part:IsDescendantOf(character)) then
+			hide(part)
+		end
+	end
+	local area = view.area
+	for _, x in area.xs do
+		for _, y in area.ys do
+			for _, z in area.zs do
+				local target = (body.CFrame * CFrame.new(x, y, z)).Position
+				for _ = 1, 6 do -- several things can be in a row
+					params.FilterDescendantsInstances = exclude
+					local hit = workspace:Raycast(eye, target - eye, params)
+					if not hit or not hit.Instance:IsA("BasePart") then
+						break
+					end
+					hide(hit.Instance)
+				end
+			end
+		end
+	end
+end
+
+-- Eases the camera to the stray. Returns the clean-up that eases it back
+-- and hands the camera to the player again.
+local function closeUp(model, view)
+	view = view or FACE_VIEW
 	local camera = workspace.CurrentCamera
 	local body = model.PrimaryPart
 	local before = camera.CFrame
-	local face = body.CFrame * CFrame.new(0, 0.85, -1.8)
-	local eye = body.CFrame * CFrame.new(0.9, 1.55, -5.6) -- a little to the side and above, like leaning in
+	local face = body.CFrame * view.look
+	local eye = body.CFrame * view.eye
 	camera.CameraType = Enum.CameraType.Scriptable
 	-- The camera stands about where the player does, so hide their own
 	-- character from their own view (others still see it).
@@ -202,12 +287,17 @@ local function closeUp(model)
 			end
 		end
 	end
+	hideBlockers(model, eye.Position, view, hidden)
 	TweenService:Create(camera, TweenInfo.new(CLOSE_UP_SECONDS, Enum.EasingStyle.Sine), {
 		CFrame = CFrame.lookAt(eye.Position, face.Position),
 	}):Play()
 	return function()
-		for _, part in hidden do
-			part.LocalTransparencyModifier = 0
+		for _, thing in hidden do
+			if thing:IsA("SurfaceGui") then
+				thing.Enabled = true
+			else
+				thing.LocalTransparencyModifier = 0
+			end
 		end
 		TweenService:Create(camera, TweenInfo.new(0.4, Enum.EasingStyle.Sine), { CFrame = before }):Play()
 		task.delay(0.4, function()
@@ -257,6 +347,78 @@ local function strip(parent, frame, title, instruction, actionText)
 	action.Size = UDim2.fromOffset(190, 56)
 	action.TextWrapped = true
 	return line, action
+end
+
+-- A round clock that sits just above the strip's right corner. Its ring
+-- drains from the top as time runs out, and it turns soft pink for the last
+-- few seconds. Before the clock starts, a note says what starts it.
+local CLOCK_PINK = Color3.fromRGB(255, 226, 236)
+local CLOCK_WARN = 3 -- seconds left when it turns pink
+
+local function clockBadge(frame, seconds, startsWhen)
+	local badge = Instance.new("Frame")
+	badge.Name = "Clock"
+	badge.AnchorPoint = Vector2.new(1, 1)
+	badge.Position = UDim2.new(1, 12, 0, -20) -- the strip's own corner, past its padding
+	badge.Size = UDim2.fromOffset(54, 54)
+	badge.BackgroundColor3 = CREAM
+	badge.ZIndex = 6
+	badge.Parent = frame
+	round(badge, 27)
+	local ring = Instance.new("UIStroke")
+	ring.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	ring.Thickness = 4
+	ring.Color = PINK
+	ring.Parent = badge
+	local drain = Instance.new("UIGradient")
+	drain.Rotation = 90 -- top to bottom
+	drain.Parent = ring
+	local number = label(badge, tostring(seconds), 24, INK)
+	number.Name = "Seconds"
+	number.Size = UDim2.fromScale(1, 1)
+	number.ZIndex = 6
+
+	local note = label(frame, startsWhen, 13, INK, Enum.Font.GothamMedium)
+	note.Name = "ClockNote"
+	note.AnchorPoint = Vector2.new(1, 0.5)
+	note.Position = UDim2.new(1, -54, 0, -47)
+	note.Size = UDim2.fromOffset(0, 26)
+	note.AutomaticSize = Enum.AutomaticSize.X
+	note.TextWrapped = false
+	note.BackgroundTransparency = 0
+	note.BackgroundColor3 = CREAM
+	note.ZIndex = 6
+	round(note, 13)
+	local notePad = Instance.new("UIPadding")
+	notePad.PaddingLeft = UDim.new(0, 10)
+	notePad.PaddingRight = UDim.new(0, 10)
+	notePad.Parent = note
+
+	local clock = {}
+	-- Shows the time left; `running` is false until the clock has started.
+	function clock.set(left, running)
+		left = math.clamp(left, 0, seconds)
+		note.Visible = not running
+		number.Text = tostring(math.ceil(left))
+		local gone = 1 - left / seconds -- the share of the ring already drained, from the top
+		if gone <= 0.001 then
+			drain.Transparency = NumberSequence.new(0)
+		elseif gone >= 0.999 then
+			drain.Transparency = NumberSequence.new(1)
+		else
+			drain.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(gone, 1),
+				NumberSequenceKeypoint.new(math.min(gone + 0.001, 0.999), 0),
+				NumberSequenceKeypoint.new(1, 0),
+			})
+		end
+		local warn = running and left <= CLOCK_WARN
+		badge.BackgroundColor3 = if warn then CLOCK_PINK else CREAM
+		number.TextColor3 = if warn then DEEP_PINK else INK
+	end
+	clock.set(seconds, false)
+	return clock
 end
 
 -- Text that floats up over the stray's head and fades.
@@ -435,8 +597,190 @@ local function playBlink(parent, context)
 	return entry.done.Event:Wait()
 end
 
+---------------------------------------------------------------------------
+-- Feather wand: a feather drifts side to side over a circle in front of
+-- the stray. Pounce while it is over the circle (the circle glows gold).
+-- Three catches is good, one or two okay. The clock starts at the first
+-- pounce, so there is no rush while reading.
+---------------------------------------------------------------------------
+
+local GOLD = Color3.fromRGB(255, 204, 92)
+local RING_PINK = Color3.fromRGB(250, 196, 214)
+local HOP_SECONDS = 0.4
+local SWAT_SECONDS = 0.3
+
+local function playFeather(parent, context)
+	local config = RescueConfig.MiniGames.Feather
+	local model = context.model
+	local body = model.PrimaryPart
+	local rest = body.CFrame
+	local entry = open(Instance.new("Frame"))
+	local line, pounce = strip(parent, entry.frame, config.title, "", "Pounce!")
+	closeButton(entry.frame, entry, 36)
+	local timer = clockBadge(entry.frame, config.length, "Clock starts at your first pounce")
+	table.insert(entry.cleanups, closeUp(model, FEATHER_VIEW))
+
+	-- The circle and the feather exist only on this player's screen.
+	local ground = rest * CFrame.new(0, -body.Size.Y / 2 + 0.03, -3.8)
+	local props = Instance.new("Folder")
+	props.Name = "FeatherWand"
+	local ring = Instance.new("Part")
+	ring.Name = "Circle"
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.06, config.circleRadius * 2, config.circleRadius * 2)
+	ring.CFrame = ground * CFrame.Angles(0, 0, math.pi / 2)
+	ring.Color = RING_PINK
+	ring.Material = Enum.Material.SmoothPlastic
+	ring.Transparency = 0.25
+	ring.Anchored, ring.CanCollide, ring.CanQuery, ring.CanTouch, ring.CastShadow = true, false, false, false, false
+	ring.Parent = props
+	local feather = Instance.new("Part")
+	feather.Name = "Feather"
+	feather.Size = Vector3.new(0.3, 0.1, 1.4)
+	feather.Color = PINK
+	feather.Material = Enum.Material.SmoothPlastic
+	feather.Anchored, feather.CanCollide, feather.CanQuery, feather.CanTouch = true, false, false, false
+	feather.Parent = props
+	local fluff = feather:Clone()
+	fluff.Name = "Fluff"
+	fluff.Size = Vector3.new(0.6, 0.08, 0.7)
+	fluff.Color = Color3.new(1, 1, 1)
+	fluff.Parent = props
+	local cord = Instance.new("Part")
+	cord.Name = "String"
+	cord.Size = Vector3.new(0.04, 6, 0.04)
+	cord.Color = INK
+	cord.Anchored, cord.CanCollide, cord.CanQuery, cord.CanTouch, cord.CastShadow = true, false, false, false, false
+	cord.Parent = props
+	props.Parent = workspace
+	table.insert(entry.cleanups, function()
+		props:Destroy()
+		if body.Parent then
+			body.CFrame = rest
+		end
+	end)
+
+	local started = os.clock()
+	local firstPounce = nil
+	local caught = 0
+	local awayUntil = 0 -- after a catch the feather flutters off until then
+	local lockedUntil = 0 -- after a pounce at nothing, a short wait
+	local lastInside = -math.huge
+	local hopAt, swatAt = -math.huge, -math.huge
+	local over = false
+
+	local function caughtText()
+		return "Caught " .. caught .. " of " .. config.hitsNeeded .. "."
+	end
+	line.Text = "Pounce when the feather drifts over the circle and it glows gold."
+
+	local function done()
+		if over then
+			return
+		end
+		over = true
+		pounce.Active = false
+		task.delay(HOP_SECONDS, function()
+			finish(entry, model, MiniGameRules.gradeHits(caught, config.hitsNeeded))
+		end)
+	end
+
+	local function press()
+		local now = os.clock()
+		if over or now < lockedUntil then
+			return
+		end
+		firstPounce = firstPounce or now
+		if now >= awayUntil and now - lastInside <= config.grace then
+			caught += 1
+			hopAt = now
+			awayUntil = now + config.awaySeconds
+			if caught >= config.hitsNeeded then
+				line.Text = caughtText() .. " Got it every time!"
+				done()
+				return
+			end
+			floatText(model, "♥", PINK, 30)
+			line.Text = caughtText() .. " Got it! Here it comes again…"
+		else
+			swatAt = now
+			lockedUntil = now + config.lockout
+			pounce.BackgroundColor3 = SOFT
+			pounce.TextColor3 = MUTED
+			line.Text = caughtText() .. " A swat at nothing. Wait for the gold!"
+			task.delay(config.lockout, function()
+				pounce.BackgroundColor3 = PINK
+				pounce.TextColor3 = Color3.new(1, 1, 1)
+			end)
+		end
+	end
+
+	pounce.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			press()
+		end
+	end)
+
+	local ticker = RunService.Heartbeat:Connect(function()
+		local now = os.clock()
+		local t = now - started
+		-- The feather swings side to side and bobs a little.
+		local x = config.sweep * math.sin(2 * math.pi * t / config.period)
+		local y = 1.4 + 0.25 * math.sin(2 * math.pi * t / (config.period / 2))
+		local lift = 0
+		if now < awayUntil then
+			-- Fluttering up and away after a catch, then back down.
+			local k = 1 - (awayUntil - now) / config.awaySeconds
+			lift = 5 * math.sin(math.pi * k)
+		end
+		local spin = math.sin(t * 5) * 0.5
+		local at = ground * CFrame.new(x, y + lift, 0) * CFrame.Angles(0.4, spin, 0.3 * math.sin(t * 3))
+		feather.CFrame = at
+		fluff.CFrame = at * CFrame.new(0, 0, 0.7)
+		cord.CFrame = CFrame.new(at.Position + Vector3.new(0, 3, 0))
+
+		local inside = lift == 0 and math.abs(x) <= config.circleRadius
+		if inside then
+			lastInside = now
+		end
+		local glowing = inside and not over
+		ring.Color = if glowing then GOLD else RING_PINK
+		ring.Material = if glowing then Enum.Material.Neon else Enum.Material.SmoothPlastic
+
+		-- The cat watches the feather, hops on a catch and swats on a miss.
+		if body.Parent then
+			local yaw = -math.atan2(x, 3.8) * 0.7
+			local pose = CFrame.new()
+			local hop = now - hopAt
+			if hop < HOP_SECONDS then
+				local s = math.sin(math.pi * hop / HOP_SECONDS)
+				pose = CFrame.new(0, 0.6 * s, -1.2 * s)
+			end
+			local swat = now - swatAt
+			if swat < SWAT_SECONDS then
+				yaw += 0.35 * math.sin(2 * math.pi * swat / SWAT_SECONDS)
+			end
+			body.CFrame = rest * pose * CFrame.Angles(0, yaw, 0)
+		end
+
+		if firstPounce and not over then
+			timer.set(config.length - (now - firstPounce), true)
+			if now - firstPounce >= config.length then
+				line.Text = caughtText() .. " Time's up!"
+				done()
+			end
+		end
+	end)
+	table.insert(entry.cleanups, function()
+		ticker:Disconnect()
+	end)
+
+	return entry.done.Event:Wait()
+end
+
 local GAMES = {
 	Blink = playBlink,
+	Feather = playFeather,
 }
 
 -- Plays one game in a close-up of the stray and yields until it ends:
