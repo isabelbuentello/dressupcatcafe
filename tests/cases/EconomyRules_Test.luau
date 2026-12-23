@@ -117,7 +117,7 @@ return function(t)
 	t.test("bad arguments are rejected without changes", function()
 		local cases = {
 			{ "Menu", nil }, { "Menu", 5 }, { "Menu", {} }, { nil, "CatCookie" },
-			{ "Furniture", "Bed" }, { "Menu", string.rep("a", 10000) },
+			{ "Furniture", "Throne" }, { "Menu", string.rep("a", 10000) },
 		}
 		for _, args in cases do
 			local d = save(5000)
@@ -126,5 +126,32 @@ return function(t)
 			expect.equal(reason, "Unknown item")
 			expect.equal(d.coins, 5000)
 		end
+	end)
+
+	t.test("buying furniture charges and owns it", function()
+		local d = save(200)
+		local ok = Rules.tryBuy(d, "Furniture", "Bed")
+		expect.truthy(ok)
+		expect.equal(d.coins, 50)
+		expect.equal(d.ownedFurniture.Bed, true)
+	end)
+
+	t.test("menu and furniture ids do not cross", function()
+		local d = save(5000)
+		local ok1, reason1 = Rules.tryBuy(d, "Furniture", "DripCoffee")
+		local ok2, reason2 = Rules.tryBuy(d, "Menu", "Bed")
+		expect.falsy(ok1)
+		expect.equal(reason1, "Unknown item")
+		expect.falsy(ok2)
+		expect.equal(reason2, "Unknown item")
+		expect.equal(d.coins, 5000)
+	end)
+
+	t.test("furniture costs are checked", function()
+		local d = save(299)
+		local ok, reason = Rules.tryBuy(d, "Furniture", "Sofa")
+		expect.falsy(ok)
+		expect.equal(reason, "Not enough coins")
+		expect.equal(d.coins, 299)
 	end)
 end

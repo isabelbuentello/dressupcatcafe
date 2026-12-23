@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local MenuConfig = require(ReplicatedStorage:WaitForChild("MenuConfig"))
+local FurnitureConfig = require(ReplicatedStorage:WaitForChild("FurnitureConfig"))
 
 local EconomyRules = {}
 
@@ -70,22 +71,29 @@ function EconomyRules.takeWholeCoins(pending)
 	return whole, pending - whole
 end
 
+-- What each shop category sells, and where a save records what it owns.
+local CATEGORIES = {
+	Menu = { config = MenuConfig, field = "ownedMenu" },
+	Furniture = { config = FurnitureConfig, field = "ownedFurniture" },
+}
+
 -- Buys an item for a save, or explains why not. Changes `data` only on success.
--- Only the menu is for sale in step 3a; furniture arrives in 3b.
 function EconomyRules.tryBuy(data, category, itemId)
-	if category ~= "Menu" or not MenuConfig.isValidItem(itemId) then
+	local shop = type(category) == "string" and CATEGORIES[category]
+	if not shop or not shop.config.isValidItem(itemId) then
 		return false, "Unknown item"
 	end
-	data.ownedMenu = data.ownedMenu or {}
-	if data.ownedMenu[itemId] then
+	data[shop.field] = data[shop.field] or {}
+	local owned = data[shop.field]
+	if owned[itemId] then
 		return false, "Already owned"
 	end
-	local cost = MenuConfig.Items[itemId].cost
+	local cost = shop.config.Items[itemId].cost
 	if data.coins < cost then
 		return false, "Not enough coins"
 	end
 	data.coins -= cost
-	data.ownedMenu[itemId] = true
+	owned[itemId] = true
 	return true, nil
 end
 

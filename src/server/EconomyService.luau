@@ -13,6 +13,8 @@ local CatConfig = require(ReplicatedStorage:WaitForChild("CatConfig"))
 local MenuConfig = require(ReplicatedStorage:WaitForChild("MenuConfig"))
 local EconomyRules = require(ServerScriptService:WaitForChild("EconomyRules"))
 local DressUp = require(ServerScriptService:WaitForChild("DressUp"))
+local FurnitureRules = require(ServerScriptService:WaitForChild("FurnitureRules"))
+local FurnitureService = require(ServerScriptService:WaitForChild("FurnitureService"))
 
 local BUY_LIMIT = 5 -- requests allowed per window
 local BUY_WINDOW = 2 -- seconds
@@ -27,7 +29,7 @@ local states = {}
 local buyRequests = {}
 local remotes
 
--- Coins per minute right now, with the happy-cat bonus. Furniture arrives in 3b.
+-- Coins per minute right now, with the happy-cat and favourite-furniture bonuses.
 function EconomyService.currentRate(player, data)
 	local happy = 0
 	for _, cat in data.cats do
@@ -36,7 +38,8 @@ function EconomyService.currentRate(player, data)
 			happy += 1
 		end
 	end
-	return EconomyRules.onlineRate(EconomyRules.baseRate(data.ownedMenu), happy, 0)
+	local favourites = FurnitureRules.favouriteCount(data.cats, data.furniture)
+	return EconomyRules.onlineRate(EconomyRules.baseRate(data.ownedMenu), happy, favourites)
 end
 
 -- Every coin change goes through here, so the leaderboard and the client's
@@ -70,6 +73,10 @@ function EconomyService.onJoin(player, data, slot)
 	local coins = EconomyRules.offlineCoins(EconomyRules.baseRate(data.ownedMenu), away)
 	data.coins += coins
 	data.lastSeen = now -- saved together with the coins, so this return pays once
+	local testCoins = CatConfig.STUDIO_START_COINS
+	if RunService:IsStudio() and type(testCoins) == "number" then
+		data.coins = math.max(data.coins, testCoins) -- only ever raises coins
+	end
 
 	states[player] = {
 		data = data,
@@ -115,6 +122,25 @@ local function copyOwned(owned)
 	return copy
 end
 
+-- Everything the shop shows, as copies so the client never holds the save.
+local function shopState(player, data)
+	return {
+		coins = data.coins,
+		rate = EconomyService.currentRate(player, data),
+		ownedMenu = copyOwned(data.ownedMenu),
+		ownedFurniture = copyOwned(data.ownedFurniture),
+		furniture = copyOwned(data.furniture),
+	}
+end
+
+local function reply(player, data, action, ok, reason)
+	local result = shopState(player, data)
+	result.action = action
+	result.ok = ok
+	result.reason = reason
+	remotes.ShopResult:FireClient(player, result)
+end
+
 local function handleBuy(player, category, itemId)
 	local state = states[player]
 	if not state or not allowBuy(player) then
@@ -125,13 +151,23 @@ local function handleBuy(player, category, itemId)
 	if ok then
 		setCoins(player, data, data.coins) -- tryBuy already took the cost
 	end
-	remotes.ShopResult:FireClient(player, {
-		ok = ok,
-		reason = reason,
-		coins = data.coins,
-		rate = EconomyService.currentRate(player, data),
-		ownedMenu = copyOwned(data.ownedMenu),
-	})
+	reply(player, data, "Buy", ok, reason)
+end
+
+-- Places, moves, or (with itemId nil) removes a piece. Shares the buying rate
+-- limit, and only ever touches the sender's own cafe.
+local function handlePlace(player, spotId, itemId)
+	local state = states[player]
+	if not state or not allowBuy(player) then
+		return
+	end
+	local data = state.data
+	local ok, reason = FurnitureRules.tryPlace(data, spotId, itemId)
+	if ok then
+		FurnitureService.build(player, data.furniture)
+		setCoins(player, data, data.coins) -- the favourite bonus may have changed
+	end
+	reply(player, data, if itemId == nil then "Remove" else "Place", ok, reason)
 end
 
 -- A customer reaches the register: pay out the whole coins earned so far.
@@ -216,12 +252,9 @@ local function getState(player)
 	if not state then
 		return nil
 	end
-	return {
-		coins = state.data.coins,
-		rate = EconomyService.currentRate(player, state.data),
-		ownedMenu = copyOwned(state.data.ownedMenu),
-		away = state.away,
-	}
+	local result = shopState(player, state.data)
+	result.away = state.away
+	return result
 end
 
 -- Studio-only hook for playtests. execute_luau gets its own copy of every
@@ -259,6 +292,7 @@ end
 function EconomyService.init(remoteFolder)
 	remotes = remoteFolder
 	remotes.BuyItem.OnServerEvent:Connect(handleBuy)
+	remotes.PlaceFurniture.OnServerEvent:Connect(handlePlace)
 	remotes.GetEconomyState.OnServerInvoke = getState
 
 	if RunService:IsStudio() then

@@ -15,8 +15,11 @@ local CatConfig = require(ReplicatedStorage:WaitForChild("CatConfig"))
 local PlayerData = require(ServerScriptService:WaitForChild("PlayerData"))
 local DressUp = require(ServerScriptService:WaitForChild("DressUp"))
 local EconomyService = require(ServerScriptService:WaitForChild("EconomyService"))
+local FurnitureService = require(ServerScriptService:WaitForChild("FurnitureService"))
+local FurnitureRules = require(ServerScriptService:WaitForChild("FurnitureRules"))
 
 local FLOOR_TOP = 1
+local CAT_HEIGHT = FLOOR_TOP + 0.6 -- a cat body's centre when it stands on the floor
 local PET_COOLDOWN = 1
 local CLICK_DISTANCE = 16
 local HOLD_TIMEOUT = 10 -- release a held cat if MouseHoverLeave never arrives
@@ -31,7 +34,7 @@ local remotes = Instance.new("Folder")
 remotes.Name = "Remotes"
 for _, name in {
 	"OpenDressUp", "RequestWear", "RequestSetMode", "DressUpResult", "RequestPet", "PetResult",
-	"BuyItem", "ShopResult", "EconomyUpdate", "CustomerVisit", "CustomerSale",
+	"BuyItem", "ShopResult", "EconomyUpdate", "CustomerVisit", "CustomerSale", "PlaceFurniture",
 } do
 	local remote = Instance.new("RemoteEvent")
 	remote.Name = name
@@ -214,7 +217,7 @@ local function pickTarget(body, origin, traits, owner)
 				local spot = origin:PointToObjectSpace(root.Position - flat.Unit * 3)
 				return (origin * CFrame.new(
 					math.clamp(spot.X, -range, range),
-					body.Position.Y,
+					CAT_HEIGHT,
 					math.clamp(spot.Z, -range, range)
 				)).Position
 			end
@@ -237,25 +240,69 @@ local function pickTarget(body, origin, traits, owner)
 		z = math.random(-range, range)
 	end
 
-	local target = (origin * CFrame.new(x, body.Position.Y, z)).Position
+	-- Always floor height, even when the cat is up on a piece of furniture.
+	local target = (origin * CFrame.new(x, CAT_HEIGHT, z)).Position
 
 	-- Short-stepping cats dart about rather than crossing the whole room.
 	if traits.maxStep then
-		local step = target - body.Position
+		local from = Vector3.new(body.Position.X, target.Y, body.Position.Z)
+		local step = target - from
 		if step.Magnitude > traits.maxStep then
-			target = body.Position + step.Unit * traits.maxStep
+			target = from + step.Unit * traits.maxStep
 		end
 	end
 
 	return target
 end
 
+-- Sometimes a cat heads for placed furniture instead: its favourite most often.
+-- Returns where its body should rest, and which spot and piece that is.
+local function furnitureTarget(owner, cat, traits)
+	local data = PlayerData.get(owner)
+	if not data then
+		return nil
+	end
+	local visit = traits.furnitureVisit or CatConfig.FURNITURE_VISIT
+	local spotId = FurnitureRules.chooseRest(cat.likesFurniture, data.furniture, visit, math.random(), math.random())
+	local point = spotId and FurnitureService.restPoint(owner, spotId)
+	if not point then
+		return nil
+	end
+	return point, spotId, data.furniture[spotId]
+end
+
+-- Back down to floor height where it stands, for when its furniture goes away.
+local function dropToFloor(body, origin)
+	local floorY = (origin * CFrame.new(0, CAT_HEIGHT, 0)).Position.Y
+	body.CFrame += Vector3.new(0, floorY - body.Position.Y, 0)
+end
+
 local function wander(model, origin, cat, owner)
 	local body = model.PrimaryPart
 	local traits = CatConfig.personalityTraits(cat.personality)
+	-- The furniture this cat is on or heading to, if any.
+	local restSpot, restItem
+	local restScale = 1
+
+	local function furnitureGone()
+		return restSpot ~= nil and not FurnitureService.holds(owner, restSpot, restItem)
+	end
+	local function leaveFurniture()
+		dropToFloor(body, origin)
+		restSpot, restItem, restScale = nil, nil, 1
+	end
 
 	while model.Parent do
-		task.wait(traits.restMin + math.random() * (traits.restMax - traits.restMin))
+		-- Rest, twice as long on furniture, getting down if it is moved or removed.
+		local rest = (traits.restMin + math.random() * (traits.restMax - traits.restMin)) * restScale
+		local rested = 0
+		while rested < rest and model.Parent do
+			rested += task.wait(math.min(0.5, rest - rested))
+			if furnitureGone() then
+				leaveFurniture()
+				break
+			end
+		end
 
 		-- Sit still while the owner is aiming at this cat, so clicking it is
 		-- not a moving-target problem.
@@ -263,11 +310,21 @@ local function wander(model, origin, cat, owner)
 			task.wait(0.1)
 		end
 
-		local target = pickTarget(body, origin, traits, owner)
+		local target, spotId, itemId = furnitureTarget(owner, cat, traits)
+		if target then
+			restSpot, restItem, restScale = spotId, itemId, CatConfig.FURNITURE_VISIT.restScale
+		else
+			restSpot, restItem, restScale = nil, nil, 1
+			target = pickTarget(body, origin, traits, owner)
+		end
 		local distance = (target - body.Position).Magnitude
 
 		if model.Parent and distance > 2 then
-			local facing = CFrame.lookAt(body.Position, target)
+			-- Face along the floor, even when climbing up or down.
+			local level = Vector3.new(target.X, body.Position.Y, target.Z)
+			local facing = if (level - body.Position).Magnitude > 0.1
+				then CFrame.lookAt(body.Position, level)
+				else body.CFrame
 			body.CFrame = facing
 			local seconds = distance / traits.speed
 			local walk = TweenService:Create(body, TweenInfo.new(seconds, Enum.EasingStyle.Linear), {
@@ -276,12 +333,14 @@ local function wander(model, origin, cat, owner)
 			walks[model] = walk
 			walk:Play()
 
-			-- Cut the walk short if the owner aims at the cat mid-stride.
+			-- Cut the walk short if the owner aims at the cat mid-stride, or if
+			-- the furniture it is heading for goes away. Never stop in mid-air.
 			local waited = 0
 			while waited < seconds and model.Parent do
 				waited += task.wait(0.05)
-				if isHeld(model) then
+				if isHeld(model) or furnitureGone() then
 					walk:Cancel() -- stops where it is; does not snap back
+					leaveFurniture() -- even a walk down from furniture ends on the floor
 					break
 				end
 			end
@@ -487,6 +546,7 @@ local function onPlayerAdded(player)
 
 	local folder, origin, spawnPad = buildCafe(player, slot)
 	cafes[player] = { slot = slot, folder = folder }
+	FurnitureService.register(player, folder, origin, data.furniture)
 
 	local leaderstats = Instance.new("Folder")
 	leaderstats.Name = "leaderstats"
@@ -527,6 +587,7 @@ local function onPlayerRemoving(player)
 		cafes[player] = nil
 	end
 	DressUp.forgetPlayer(player)
+	FurnitureService.forget(player)
 	lastPet[player] = nil
 	local data = PlayerData.get(player)
 	if data then

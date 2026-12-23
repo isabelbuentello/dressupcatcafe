@@ -13,6 +13,11 @@ CatConfig.CAFE_SPACING = 80
 -- away that long, to test offline earnings. Ignored in live servers. Keep nil.
 CatConfig.STUDIO_FAKE_AWAY_SECONDS = nil :: number?
 
+-- Dev tool, Studio only: every player starts a playtest with at least this
+-- many coins, for testing the shop. Ignored in live servers. Set back to nil
+-- before release (see Known issues in docs/PROJECT.md).
+CatConfig.STUDIO_START_COINS = 10000 :: number?
+
 -- The centre of a cafe slot, at floor level. Server and client both use it.
 function CatConfig.cafeOrigin(slot: number): CFrame
 	return CFrame.new((slot - 1) * CatConfig.CAFE_SPACING, 0, 0)
@@ -61,13 +66,20 @@ CatConfig.Personalities = {
 		restMin = 8, restMax = 16,
 		maxStep = 8,
 	},
-	-- Curious should visit customers and furniture. Neither exists yet, so for
-	-- now it just moves a little briskly. Revisit in steps 3 and 4.
+	-- Curious cats visit furniture more often than the others. Visiting
+	-- customers can come later.
 	Curious = {
 		speed = 4.5,
 		restMin = 2, restMax = 5,
+		furnitureVisit = { favourite = 0.6, other = 0.3 },
 	},
 }
+
+-- How often a cat walks to placed furniture instead of a random spot: its
+-- favourite piece `favourite` of the time, another piece `other` of the time.
+-- It rests `restScale` times as long there. A personality may override the
+-- first two with its own `furnitureVisit`.
+CatConfig.FURNITURE_VISIT = { favourite = 0.4, other = 0.15, restScale = 2 }
 
 CatConfig.DEFAULT_PERSONALITY = {
 	speed = 4,
@@ -154,8 +166,9 @@ function CatConfig.newSave()
 		nextCatId = 4,
 		lastSeen = os.time(), -- used for offline earnings in step 3
 		album = {},
-		furniture = {},
+		furniture = {}, -- [spot id] = furniture item id, e.g. { Spot1 = "Bed" }
 		ownedMenu = { DripCoffee = true }, -- [menu item id] = true; see MenuConfig
+		ownedFurniture = {}, -- [furniture item id] = true; see FurnitureConfig
 		cats = {
 			{
 				id = 1, name = "Mochi", coat = "Cream", personality = "Shy",

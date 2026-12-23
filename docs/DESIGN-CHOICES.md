@@ -79,8 +79,8 @@ Last updated: 2026-12-22. Technical and engineering decisions are in `TECHNICAL-
 **Why it works:** Income becomes something the player watches happen instead of a number ticking up. The cafe feels alive, and the moment you earn is visible and satisfying.
 
 ### Plain numbers, no rates
-**Choice:** The coin counter shows only your coins, such as "57 coins", and each shop item shows what it adds as "+ $3". No "coins per minute" anywhere. Chosen on 2026-12-22.
-**Why it works:** "Per minute" reads like a spreadsheet. A plain total and a simple "+ $3" feel like a cafe, and the customers and "$" pops already show the money coming in.
+**Choice:** The coin counter shows only your coins, such as "57 coins", and each shop item shows what it adds as "$3". No "coins per minute" anywhere. Chosen on 2026-12-22.
+**Why it works:** "Per minute" reads like a spreadsheet. A plain total and a simple "$3" feel like a cafe, and the customers and "$" pops already show the money coming in.
 
 ### Built for the long run
 **Choice:** The server decides each sale, and each player's device draws the customers (approach B). Chosen on 2026-12-22, with the full plan in mind: up to 48 cats per server, the vote's previews, and phone players.
@@ -134,3 +134,7 @@ Last updated: 2026-12-22. Technical and engineering decisions are in `TECHNICAL-
 ### Visitor petting comes with the visitor experience
 **Choice:** Visitor petting is handled later, alongside the Visit menu, instead of being patched in now. Decided on 2026-12-22.
 **Why it works:** Visiting gets designed as one complete experience, rather than in pieces that might not fit together.
+
+### Free furniture placement comes later
+**Choice:** Furniture goes in three fixed spots for now. Placing it anywhere, with moving and rotating, becomes its own step after the MVP. Decided on 2026-12-22.
+**Why it works:** The fixed spots already work and are tested, so the game moves on to rescues sooner. Free placement needs its own phone controls and rules about where pieces fit, and deserves to be designed properly rather than rushed.
