@@ -251,11 +251,20 @@ local function setSneaking(on)
 	sneaking = on
 	local hum = humanoid()
 	if hum then
-		hum.WalkSpeed = if on then RescueConfig.SNEAK_SPEED else RescueConfig.WALK_SPEED
+		hum.WalkSpeed = if playing then 0 elseif on then RescueConfig.SNEAK_SPEED else RescueConfig.WALK_SPEED
 	end
 	sneakButton.Text = if on then "Sneaking" else "Sneak"
 	sneakButton.BackgroundColor3 = if on then PINK else SOFT
 	sneakButton.TextColor3 = if on then Color3.new(1, 1, 1) else INK
+end
+
+-- While the picker or a game is open the player stands still: the close-up
+-- hides their character, and walking at the stray would scare it mid-game.
+local function holdStill(on)
+	local hum = humanoid()
+	if hum then
+		hum.WalkSpeed = if on then 0 elseif sneaking then RescueConfig.SNEAK_SPEED else RescueConfig.WALK_SPEED
+	end
 end
 
 sneakAction.Pressed:Connect(function()
@@ -921,36 +930,54 @@ strayUpdate.OnClientEvent:Connect(function(update)
 	end
 end)
 
+-- One pass of the picker and a game. Runs inside pcall, so an error can
+-- never leave the rescue buttons hidden.
+local function playOnce()
+	local gameId = MiniGames.pick(gui)
+	if not (gameId and stray) then
+		return
+	end
+	local ok, reply = pcall(function()
+		return startMiniGame:InvokeServer(gameId)
+	end)
+	if ok and type(reply) == "table" and reply.ok then
+		-- The stray turns to look at the player for the close-up.
+		if strayModel and strayRest then
+			local facing = facePlayer(strayRest)
+			strayRest = facing -- also stops any act in progress
+			TweenService:Create(strayModel.PrimaryPart, TweenInfo.new(0.3, Enum.EasingStyle.Quad), { CFrame = facing }):Play()
+			task.wait(0.3)
+		end
+		-- The stray may have filled up (or gone) while the game was starting:
+		-- then the naming card comes first and no game opens over it.
+		if not stray or stray.ready or naming then
+			return
+		end
+		local result = MiniGames.play(gameId, gui, { model = strayModel })
+		if result then
+			endMiniGame:FireServer(reply.token, result)
+		end
+	elseif ok and type(reply) == "table" then
+		if reply.wait and reply.wait > 0 then
+			nextGameAt = os.clock() + reply.wait
+		end
+		showBanner(reply.reason or "Try again", "note", 3)
+	end
+end
+
 playButton.Activated:Connect(function()
 	if playing or not stray or os.clock() < nextGameAt then
 		return
 	end
 	playing = true
-	local gameId = MiniGames.pick(gui)
-	if gameId and stray then
-		local ok, reply = pcall(function()
-			return startMiniGame:InvokeServer(gameId)
-		end)
-		if ok and type(reply) == "table" and reply.ok then
-			-- The stray turns to look at the player for the close-up.
-			if strayModel and strayRest then
-				local facing = facePlayer(strayRest)
-				strayRest = facing -- also stops any act in progress
-				TweenService:Create(strayModel.PrimaryPart, TweenInfo.new(0.3, Enum.EasingStyle.Quad), { CFrame = facing }):Play()
-				task.wait(0.3)
-			end
-			local result = MiniGames.play(gameId, gui, { model = strayModel, coat = stray and stray.coat })
-			if result then
-				endMiniGame:FireServer(reply.token, result)
-			end
-		elseif ok and type(reply) == "table" then
-			if reply.wait and reply.wait > 0 then
-				nextGameAt = os.clock() + reply.wait
-			end
-			showBanner(reply.reason or "Try again", "note", 3)
-		end
+	holdStill(true)
+	local ok, err = pcall(playOnce)
+	if not ok then
+		MiniGames.close()
+		warn("Mini game stopped: " .. tostring(err))
 	end
 	playing = false
+	holdStill(false)
 end)
 
 treatButton.Activated:Connect(function()

@@ -15,7 +15,7 @@ In development, not yet published.
 | 1. Cafe, cats, saved data | Built |
 | 2. Dress-up and petting | Built |
 | 3. Economy (menu, coins, furniture) | Built |
-| 4. Rescues and adoptions | Rescue built (4a); mini games and adoptions planned |
+| 4. Rescues and adoptions | Rescue (4a) and mini games (4b) built; adoptions planned |
 | 5. Player cafe outfits | Planned |
 | 6. Daily cutest cat vote | Planned |
 | 7. Story regular | Planned |

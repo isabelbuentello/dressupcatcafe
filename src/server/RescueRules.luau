@@ -7,8 +7,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local RescueConfig = require(ReplicatedStorage:WaitForChild("RescueConfig"))
 local CatNames = require(ReplicatedStorage:WaitForChild("CatNames"))
-local CatConfig = require(ReplicatedStorage:WaitForChild("CatConfig"))
-local FurnitureConfig = require(ReplicatedStorage:WaitForChild("FurnitureConfig"))
+
+local CatRules = require(script.Parent:WaitForChild("CatRules"))
 
 local RescueRules = {}
 
@@ -41,34 +41,11 @@ function RescueRules.maxHearts(rarity)
 	return entry and entry.hearts or RescueConfig.Rarities.Common.hearts
 end
 
--- A cat's likes from three rolls in [0, 1): the outfit it likes, the one
--- it dislikes (never the same), and its favourite furniture. Nothing else
--- (coat, rarity, personality) goes in, so any cat can like anything.
-function RescueRules.rollLikes(likeRoll, dislikeRoll, furnitureRoll)
-	local outfits = CatConfig.itemOrder()
-	local likesOutfit = pick(outfits, likeRoll)
-	local others = {}
-	for _, name in outfits do
-		if name ~= likesOutfit then
-			table.insert(others, name)
-		end
-	end
-	return likesOutfit, pick(others, dislikeRoll), pick(FurnitureConfig.itemOrder(), furnitureRoll)
-end
-
--- Gives a brand-new save's starter cats their own rolled likes, so every
--- player's Mochi, Pumpkin and Biscuit are different. random() returns [0, 1).
-function RescueRules.randomizeStarterLikes(data, random)
-	for _, cat in data.cats do
-		cat.likesOutfit, cat.dislikesOutfit, cat.likesFurniture = RescueRules.rollLikes(random(), random(), random())
-	end
-end
-
 -- A new stray from a table of rolls: rarity, gender, coat, personality,
 -- likesOutfit, dislikesOutfit, likesFurniture, area, spot.
 function RescueRules.rollStray(r)
 	local rarity = RescueRules.rarityFor(r.rarity)
-	local likesOutfit, dislikesOutfit, likesFurniture = RescueRules.rollLikes(r.likesOutfit, r.dislikesOutfit, r.likesFurniture)
+	local likesOutfit, dislikesOutfit, likesFurniture = CatRules.rollLikes(r.likesOutfit, r.dislikesOutfit, r.likesFurniture)
 	local area = pick(RescueConfig.areaOrder(), r.area)
 	return {
 		area = area,

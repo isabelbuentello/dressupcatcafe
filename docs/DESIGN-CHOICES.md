@@ -102,8 +102,16 @@ Last updated: 2026-12-22. Technical and engineering decisions are in `TECHNICAL-
 **Why it works:** Every cat arrives with a small story: you earned its trust. That's warmer than buying a cat from a shop.
 
 ### Befriending by sneaking, treats, and mini games
-**Choices:** Strays hide in a parking lot, by a dumpster, and in a mini forest. You sneak up slowly; running scares them off. A heart meter, like a Pokémon friendship meter, fills as the stray learns to like you. Treats bought with coins calm a skittish stray. Mini games (next) add hearts, and each stray has a favourite you can guess from how it behaves.
+**Choices:** Strays hide in a parking lot, by a dumpster, and in a mini forest. You sneak up slowly; running scares them off. A heart meter, like a Pokémon friendship meter, fills as the stray learns to like you. Treats bought with coins calm a skittish stray. Mini games add hearts, and each stray has a favourite you can guess from how it behaves.
 **Why it works:** Earning trust is something you do, not a button you press three times. Being gentle is the whole skill, which fits a cozy game, and nothing punishes a slow player: a stray never leaves.
+
+### Four very easy mini games, played up close
+**Choices:** Slow blink, Feather wand, Treat toss and Chin scratches. Each plays in a close-up of the real stray, with a small instruction strip at the bottom. They're very easy and mostly untimed; only Feather wand has a clock, and it starts at the first pounce. A good game earns 2 hearts, okay earns 1. A missed game costs nothing, and you can play again after a 10-second wait.
+**Why it works:** The games are about being gentle with a nervous cat, not about skill, so younger players are never shut out. Playing with the cat you're befriending, rather than a picture of it, makes every game part of the rescue.
+
+### A favourite you learn by watching
+**Choice:** Each personality has a favourite game (Shy: slow blink, Chaotic: feather wand, Clingy: chin scratches, Lazy: treat toss, Curious: any). It's never named. Playing it adds half a heart, the hearts sparkle, and the result says the cat loved it.
+**Why it works:** Watching the stray's act and reading its hint pays off, which rewards the attention the rescue is built around, and it's a small discovery rather than a rule to memorise.
 
 ### Cafes ring the rescue park
 **Choice:** The six cafes stand in a ring with their open fronts facing a park in the middle, where the parking lot, dumpster and mini forest are.

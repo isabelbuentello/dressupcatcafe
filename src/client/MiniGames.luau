@@ -3,7 +3,7 @@
 -- is played in a close-up of the stray itself, with a small strip of
 -- instructions at the bottom of the screen. A game grades itself with
 -- MiniGameRules and returns "good", "okay" or "miss"; RescueClient sends that
--- to the server, which decides the hearts. All four games are built.
+-- to the server, which decides the hearts.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -103,9 +103,6 @@ end
 -- The picker: a card in the middle of the screen
 ---------------------------------------------------------------------------
 
--- Games with a close-up so far; the others show as "Coming soon".
-MiniGames.Built = { Blink = true, Feather = true, Toss = true, Scratch = true }
-
 -- Shows the four games and yields until one is picked (its id) or the
 -- picker is closed (nil). It never says which game the stray likes best.
 function MiniGames.pick(parent: ScreenGui): string?
@@ -152,25 +149,21 @@ function MiniGames.pick(parent: ScreenGui): string?
 	grid.Parent = body
 	for order, id in RescueConfig.GAME_ORDER do
 		local info = RescueConfig.MiniGames[id]
-		local built = MiniGames.Built[id] == true
-		local card = button(body, "", if built then Color3.new(1, 1, 1) else SOFT)
+		local card = button(body, "", Color3.new(1, 1, 1))
 		card.Name = id
 		card.LayoutOrder = order
-		card.AutoButtonColor = built
-		local title = label(card, info.title, 18, if built then INK else MUTED)
+		local title = label(card, info.title, 18, INK)
 		title.Position = UDim2.fromOffset(12, 8)
 		title.Size = UDim2.new(1, -24, 0, 22)
 		title.TextXAlignment = Enum.TextXAlignment.Left
-		local blurb = label(card, if built then info.blurb else "Coming soon", 13, MUTED, Enum.Font.Gotham)
+		local blurb = label(card, info.blurb, 13, MUTED, Enum.Font.Gotham)
 		blurb.Position = UDim2.fromOffset(12, 32)
 		blurb.Size = UDim2.new(1, -24, 1, -40)
 		blurb.TextXAlignment = Enum.TextXAlignment.Left
 		blurb.TextYAlignment = Enum.TextYAlignment.Top
-		if built then
-			card.Activated:Connect(function()
-				settle(entry, id)
-			end)
-		end
+		card.Activated:Connect(function()
+			settle(entry, id)
+		end)
 	end
 	return entry.done.Event:Wait()
 end

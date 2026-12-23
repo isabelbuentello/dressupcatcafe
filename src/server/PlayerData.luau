@@ -7,7 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local CatConfig = require(ReplicatedStorage:WaitForChild("CatConfig"))
-local RescueRules = require(script.Parent:WaitForChild("RescueRules"))
+local CatRules = require(script.Parent:WaitForChild("CatRules"))
 
 local STORE_NAME = "CatCafe_v1"
 local AUTOSAVE_SECONDS = 120
@@ -84,7 +84,7 @@ function PlayerData.load(player)
 	if data == nil then
 		-- A brand-new player: their starter cats get their own likes.
 		data = CatConfig.newSave()
-		RescueRules.randomizeStarterLikes(data, math.random)
+		CatRules.randomizeStarterLikes(data, math.random)
 	end
 
 	-- Older saves pick up any fields added later.

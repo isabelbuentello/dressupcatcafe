@@ -15,6 +15,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local RescueConfig = require(ReplicatedStorage:WaitForChild("RescueConfig"))
 local RescueRules = require(ServerScriptService:WaitForChild("RescueRules"))
+local CatRules = require(ServerScriptService:WaitForChild("CatRules"))
 local PlayerData = require(ServerScriptService:WaitForChild("PlayerData"))
 local EconomyService = require(ServerScriptService:WaitForChild("EconomyService"))
 
@@ -311,7 +312,7 @@ local function makeDebugHook()
 		elseif command == "fillCafe" then
 			-- Session only: Studio plays with temporary data, so nothing is saved.
 			while #data.cats < data.catSlots do
-				local likes, dislikes, furniture = RescueRules.rollLikes(math.random(), math.random(), math.random())
+				local likes, dislikes, furniture = CatRules.rollLikes(math.random(), math.random(), math.random())
 				local cat = {
 					id = data.nextCatId, name = "Test" .. data.nextCatId, coat = "Gray", personality = "Lazy",
 					rarity = "Common", gender = "Girl", likesOutfit = likes, dislikesOutfit = dislikes,

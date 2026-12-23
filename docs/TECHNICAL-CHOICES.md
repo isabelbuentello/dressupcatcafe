@@ -49,6 +49,16 @@ The little act a stray does every 3 to 5 seconds (chasing a leaf, flopping over)
 - The server's idea of where the stray sits never changes, so sneaking, hearts and spooking work exactly as before.
 - Acts only play within 60 studs of the player, so a stray nobody is watching costs nothing.
 
+### Mini games run on the player's screen
+**Chose,** 2026-12-23, step 4b.
+
+A mini game is played entirely by the player's own script: the close-up camera, the feather, the pretend treat, the glowing spots, and the poses of the drawn cat. Anything between the camera and the play area (a dumpster, a car, a tree, another player) is hidden on that player's screen only and comes back when the game ends.
+
+**Why it matters:**
+- Taps feel instant, with no round trip to the server.
+- The server sends nothing while a game is played. It hears only "start" and the result.
+- Hiding props only on one screen never changes the world for anyone else.
+
 ---
 
 ## Reliability and safety
@@ -79,6 +89,15 @@ The little act a stray does every 3 to 5 seconds (chasing a leaf, flopping over)
 - The test files live in ServerStorage, which players never receive.
 
 **Why it matters:** money bugs are the costliest kind to ship, because players lose progress or the economy breaks. Pure functions can be tested in milliseconds, including edge cases that are hard to reach in a playtest.
+
+### The server decides mini game hearts
+**Approved** with the step 4b plan, 2026-12-23.
+
+- A client asks to start a game and gets a one-use token. It then sends that token and only "good", "okay" or "miss".
+- The server accepts one result per token, and only after the game's minimum time, within 12 studs, and after the 10-second wait. The server looks up the hearts itself.
+- The grading rules live in `MiniGameRules` and the server rules in `RescueRules`, both covered by unit tests. A test also checks that each game's minimum time is shorter than the fastest honest game.
+
+**Why it matters:** a modified client can at most claim "good" in every game, which is no more than a skilled player earns, and it can't skip the waits or repeat a result.
 
 ### Built in small, playtested halves
 **Approved**, 2026-12-22.
